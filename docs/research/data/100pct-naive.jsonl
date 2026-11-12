@@ -1,0 +1,22 @@
+{"test":"naive","windows":21,"workArea":"0,0 1280x752"}
+{"frame":"7,0 626x745","gapBottom":7,"gapLeft":7,"gapRight":7,"gapTop":0,"kind":"regedit","target":"left-half","test":"naive","want":"0,0 640x752"}
+{"frame":"7,0 626x745","gapBottom":7,"gapLeft":7,"gapRight":7,"gapTop":0,"kind":"charmap","target":"left-half","test":"naive","want":"0,0 640x752"}
+{"frame":"5,0 630x747","gapBottom":5,"gapLeft":5,"gapRight":5,"gapTop":0,"kind":"notepad","target":"left-half","test":"naive","want":"0,0 640x752"}
+{"frame":"7,0 626x745","gapBottom":7,"gapLeft":7,"gapRight":7,"gapTop":0,"kind":"explorer","target":"left-half","test":"naive","want":"0,0 640x752"}
+{"frame":"7,0 626x745","gapBottom":7,"gapLeft":7,"gapRight":7,"gapTop":0,"kind":"conhost","target":"left-half","test":"naive","want":"0,0 640x752"}
+{"frame":"7,0 626x745","gapBottom":7,"gapLeft":7,"gapRight":7,"gapTop":0,"kind":"terminal","target":"left-half","test":"naive","want":"0,0 640x752"}
+{"frame":"7,0 626x745","gapBottom":7,"gapLeft":7,"gapRight":7,"gapTop":0,"kind":"edge","target":"left-half","test":"naive","want":"0,0 640x752"}
+{"frame":"7,0 626x745","gapBottom":7,"gapLeft":7,"gapRight":7,"gapTop":0,"kind":"vscode","target":"left-half","test":"naive","want":"0,0 640x752"}
+{"frame":"7,0 626x745","gapBottom":7,"gapLeft":7,"gapRight":7,"gapTop":0,"kind":"calc","target":"left-half","test":"naive","want":"0,0 640x752"}
+{"frame":"7,0 626x745","gapBottom":7,"gapLeft":7,"gapRight":7,"gapTop":0,"kind":"gui-resize","target":"left-half","test":"naive","want":"0,0 640x752"}
+{"frame":"7,0 626x745","gapBottom":7,"gapLeft":7,"gapRight":7,"gapTop":0,"kind":"gui-fixed","target":"left-half","test":"naive","want":"0,0 640x752"}
+{"frame":"7,0 626x745","gapBottom":7,"gapLeft":7,"gapRight":7,"gapTop":0,"kind":"gui-tool","target":"left-half","test":"naive","want":"0,0 640x752"}
+{"frame":"7,0 626x745","gapBottom":7,"gapLeft":7,"gapRight":7,"gapTop":0,"kind":"gui-tool-resize","target":"left-half","test":"naive","want":"0,0 640x752"}
+{"frame":"0,0 640x752","gapBottom":0,"gapLeft":0,"gapRight":0,"gapTop":0,"kind":"gui-borderless","target":"left-half","test":"naive","want":"0,0 640x752"}
+{"frame":"6,0 628x746","gapBottom":6,"gapLeft":6,"gapRight":6,"gapTop":0,"kind":"gui-nocaption-resize","target":"left-half","test":"naive","want":"0,0 640x752"}
+{"frame":"0,0 640x752","gapBottom":0,"gapLeft":0,"gapRight":0,"gapTop":0,"kind":"gui-nocaption-border","target":"left-half","test":"naive","want":"0,0 640x752"}
+{"frame":"7,0 626x632","gapBottom":120,"gapLeft":7,"gapRight":7,"gapTop":0,"kind":"gui-minmax","target":"left-half","test":"naive","want":"0,0 640x752"}
+{"frame":"7,0 626x745","gapBottom":7,"gapLeft":7,"gapRight":7,"gapTop":0,"kind":"gui-pmv2","target":"left-half","test":"naive","want":"0,0 640x752"}
+{"frame":"7,0 626x745","gapBottom":7,"gapLeft":7,"gapRight":7,"gapTop":0,"kind":"gui-unaware","target":"left-half","test":"naive","want":"0,0 640x752"}
+{"frame":"7,0 626x745","gapBottom":7,"gapLeft":7,"gapRight":7,"gapTop":0,"kind":"ahk-main","target":"left-half","test":"naive","want":"0,0 640x752"}
+{"frame":"7,0 626x745","gapBottom":7,"gapLeft":7,"gapRight":7,"gapTop":0,"kind":"win32","target":"left-half","test":"naive","want":"0,0 640x752"}

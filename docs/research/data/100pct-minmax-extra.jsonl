@@ -1,0 +1,4 @@
+{"test":"minmax","windows":3,"workArea":"0,0 1280x752"}
+{"homeFrame":"200,100 700x500","homeOk":1,"insetsAtMax":"7/0/7/7","insetsAtMin":"7/0/7/7","kind":"settings","maxFrame":"1286x813","minFrame":"348x322","minFramePos":"300,200","test":"minmax"}
+{"homeFrame":"200,100 700x500","homeOk":1,"insetsAtMax":"7/0/7/7","insetsAtMin":"7/0/7/7","kind":"paint","maxFrame":"1286x813","minFrame":"690x493","minFramePos":"300,200","test":"minmax"}
+{"homeFrame":"200,100 700x500","homeOk":1,"insetsAtMax":"7/0/7/7","insetsAtMin":"7/0/7/7","kind":"taskmgr","maxFrame":"1286x813","minFrame":"502x321","minFramePos":"300,200","test":"minmax"}

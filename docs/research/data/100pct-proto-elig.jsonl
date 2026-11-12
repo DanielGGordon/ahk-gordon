@@ -1,0 +1,40 @@
+{"class":"","cloaked":0,"ex":"0x00000088","exe":"","kind":"","rect":"0,752 1280x48","style":"0x96000000","title":"","verdict":"shell"}
+{"class":"","cloaked":0,"ex":"0x00000108","exe":"","kind":"gui-ontop","rect":"-32000,-32000 160x28","style":"0xB4CF0000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x00000100","exe":"","kind":"gui-resize","rect":"163,90 734x527","style":"0x94CF0000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x00000110","exe":"","kind":"notepad","rect":"165,90 730x525","style":"0x14CF0000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x00000110","exe":"","kind":"regedit","rect":"163,90 734x527","style":"0x16CF0000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x00000180","exe":"","kind":"gui-tool-resize","rect":"163,90 734x527","style":"0x94CF0000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x00000100","exe":"","kind":"taskmgr","rect":"163,90 734x527","style":"0x14CF0000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x00200110","exe":"","kind":"paint","rect":"163,90 734x527","style":"0x14CFC000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x00200100","exe":"","kind":"calc","rect":"163,90 734x527","style":"0x94CF0000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x00200100","exe":"","kind":"edge","rect":"163,90 734x527","style":"0x16CF0000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x080801A0","exe":"","kind":"","rect":"0,0 16x16","style":"0x94CF0000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x00200100","exe":"","kind":"terminal","rect":"163,90 734x527","style":"0x14CF0000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x00000100","exe":"","kind":"gui-minmax","rect":"163,90 734x527","style":"0x94CF0000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x00200100","exe":"","kind":"settings","rect":"163,90 734x527","style":"0x94CF0000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x00200100","exe":"","kind":"vscode","rect":"163,90 734x527","style":"0x14C70000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x00000100","exe":"","kind":"win32","rect":"163,90 734x527","style":"0x16CF0000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x00000100","exe":"","kind":"ahk-main","rect":"163,90 734x527","style":"0x14CF0000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x00000100","exe":"","kind":"gui-unaware","rect":"163,90 734x527","style":"0x94CF0000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x00000100","exe":"","kind":"gui-pmv2","rect":"163,90 734x527","style":"0x94CF0000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x00000000","exe":"","kind":"gui-nocaption-border","rect":"170,90 720x520","style":"0x948A0000","title":"","verdict":"no-frame"}
+{"class":"","cloaked":0,"ex":"0x00000100","exe":"","kind":"gui-nocaption-resize","rect":"164,90 732x526","style":"0x940F0000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x00000000","exe":"","kind":"gui-borderless","rect":"170,90 720x520","style":"0x940A0000","title":"","verdict":"no-frame"}
+{"class":"","cloaked":0,"ex":"0x00000180","exe":"","kind":"gui-tool","rect":"163,90 734x527","style":"0x94CA0000","title":"","verdict":"ok-fixed-size"}
+{"class":"","cloaked":0,"ex":"0x00000100","exe":"","kind":"gui-fixed","rect":"163,90 734x527","style":"0x94CA0000","title":"","verdict":"ok-fixed-size"}
+{"class":"","cloaked":0,"ex":"0x00010100","exe":"","kind":"charmap","rect":"163,90 734x527","style":"0x94CA004C","title":"","verdict":"ok-fixed-size"}
+{"class":"","cloaked":2,"ex":"0x00200100","exe":"","kind":"","rect":"0,0 1280x752","style":"0x94CF0000","title":"","verdict":"cloaked"}
+{"class":"","cloaked":1,"ex":"0x08200080","exe":"","kind":"","rect":"0,0 0x0","style":"0x94000000","title":"","verdict":"cloaked"}
+{"class":"","cloaked":1,"ex":"0x08200080","exe":"","kind":"","rect":"15,0 1265x4","style":"0x94000000","title":"","verdict":"cloaked"}
+{"class":"","cloaked":1,"ex":"0x08200080","exe":"","kind":"","rect":"0,0 0x0","style":"0x94000000","title":"","verdict":"cloaked"}
+{"class":"","cloaked":1,"ex":"0x08200080","exe":"","kind":"","rect":"0,0 0x0","style":"0x94000000","title":"","verdict":"cloaked"}
+{"class":"","cloaked":1,"ex":"0x08200080","exe":"","kind":"","rect":"0,0 0x0","style":"0x94000000","title":"","verdict":"cloaked"}
+{"class":"","cloaked":1,"ex":"0x08200080","exe":"","kind":"","rect":"0,0 0x0","style":"0x94000000","title":"","verdict":"cloaked"}
+{"class":"","cloaked":0,"ex":"0x000C0110","exe":"","kind":"conhost","rect":"163,90 734x527","style":"0x14EF0000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x00000100","exe":"","kind":"explorer","rect":"163,90 734x527","style":"0x14CF0000","title":"","verdict":"ok"}
+{"class":"","cloaked":0,"ex":"0x00200080","exe":"","kind":"","rect":"0,0 1280x800","style":"0x96000000","title":"","verdict":"shell"}
+{"counts":{"cloaked":7,"hidden":158,"no-frame":2,"ok":21,"ok-fixed-size":3,"shell":15},"total":206}
+{"activeClass":"Progman","after":"activate desktop","verdict":"shell"}
+{"activeClass":"Shell_TrayWnd","after":"activate taskbar","verdict":"shell"}
+{"activeClass":"Windows.UI.Core.CoreWindow","after":"Start menu open","exe":"SearchHost.exe","style":"0x94000000","verdict":"no-frame"}
+{"activeClass":"XamlExplorerHostIslandWindow","after":"Task View open","exe":"explorer.exe","style":"0x94000000","verdict":"no-frame"}

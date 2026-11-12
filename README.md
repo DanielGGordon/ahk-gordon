@@ -2,4 +2,204 @@
 
 # ahk-gordon
 
-Created in [T3 Code](https://t3.codes).
+Dan's AutoHotkey v2 scripts. Stock AutoHotkey v2.0 or later, no other dependencies.
+
+The first feature is **pixel-perfect window snapping**: halves, thirds (columns and rows, and
+two-thirds), quarters, a 3 x 2 grid of sixths, a 25% | 50% | 25% column layout, and one general
+"grid cell" function underneath them all. Windows that share an edge meet with no gap and no overlap
+between what you actually see of them, and outer windows sit flush against the edges of the screen's
+work area (the screen minus the taskbar). Every snap finishes in well under 400 ms.
+
+## Run it
+
+1. Install [AutoHotkey v2](https://www.autohotkey.com/) (v2.0 or later; tested with v2.0.30).
+2. Double-click `main.ahk` (or put a shortcut to it in `shell:startup`).
+3. Press **Ctrl+Win+Alt** plus a key from the table below. The active window snaps.
+
+`main.ahk` is the entry script; every key and setting lives in `hotkeys.ahk`. To move all snap keys to
+another modifier, change the one line `SnapModifier := "^#!"`.
+
+## Hotkeys
+
+All with **Ctrl+Win+Alt** held. Where the key sits on the keyboard is where the window goes.
+
+| Key | Snaps the active window to | Function |
+| --- | --- | --- |
+| Left / Right | left / right half | `SnapLeftHalf`, `SnapRightHalf` |
+| Up / Down | top / bottom half | `SnapTopHalf`, `SnapBottomHalf` |
+| U / I / J / K | top-left / top-right / bottom-left / bottom-right quarter | `SnapTopLeftQuarter`, `SnapTopRightQuarter`, `SnapBottomLeftQuarter`, `SnapBottomRightQuarter` |
+| D / F / G | left / centre / right third (columns) | `SnapLeftThird`, `SnapCenterThird`, `SnapRightThird` |
+| E / T | left / right two-thirds | `SnapLeftTwoThirds`, `SnapRightTwoThirds` |
+| C / V / B | left fourth (25%) / centre half (50%) / right fourth (25%) | `SnapLeftFourth`, `SnapCenterHalf`, `SnapRightFourth` |
+| Y / H / N | top / middle / bottom third (rows) | `SnapTopThird`, `SnapMiddleThird`, `SnapBottomThird` |
+| O / L | top / bottom two-thirds (rows) | `SnapTopTwoThirds`, `SnapBottomTwoThirds` |
+| 7 / 8 / 9 | top-left / top-centre / top-right sixth (3 x 2 grid) | `SnapTopLeftSixth`, `SnapTopCenterSixth`, `SnapTopRightSixth` |
+| M / , / . | bottom-left / bottom-centre / bottom-right sixth | `SnapBottomLeftSixth`, `SnapBottomCenterSixth`, `SnapBottomRightSixth` |
+| Enter | the whole work area (not maximized) | `SnapFull` |
+
+Windows already owns Win+Arrow, Win+Shift+Arrow, Win+Ctrl+Arrow and Win+Alt+Arrow, and editors use
+Ctrl+Alt+Arrow, hence Ctrl+Win+Alt. Shift is never added: Ctrl+Win+Alt+Shift is the Office key.
+
+Releasing Alt does not show Windows 11 Notepad's access-key badges: while Alt is still held, each snap
+sends one Ctrl key event pair (a held Ctrl goes up and down again and stays held), so the app does not
+take the release for a lone Alt tap (`Snap.MaskAlt := false` turns it off; details in design section 9).
+One case it cannot cover: the hotkey runs on the script's thread 0.2 to 3.3 ms after the key arrives, so a
+program that sends the whole Ctrl+Win+Alt+key chord in one burst (a macro tool, another script's
+`Send "^#!{Left}"`) can release Alt before that pair goes out; then Notepad shows its badges (press Esc).
+On the test VM that happened on 3 of 60 first presses after a restart, and on every press when the snap
+was held back 20 ms. Keys pressed by hand are released tens of milliseconds apart, but no real keyboard
+was tested.
+
+## The layout picker: click where the window goes
+
+**Ctrl+Win+Alt+Space** opens a small panel in the middle of the screen the active window is on. It shows
+every layout as a miniature screen with the target area filled in; click one and the window you were in
+snaps there, exactly as its hotkey would, and the panel closes.
+
+- **First screen.** The common layouts first, one row per family: the four halves and the whole work area;
+  the three column thirds and the two two-thirds; 25% | 50% | 25%. Below the line, "More grids": quarters
+  (2 x 2), sixths (3 x 2) and row thirds (1 x 3).
+- **Two clicks for the grids.** Click a grid tile and the panel shows that grid large, every cell labelled;
+  click a cell. Row thirds also offers its top and bottom two-thirds as tiles under the grid. **Back** (or
+  Backspace) returns to the first screen.
+- **The footer** names the layout under the pointer and its hotkey (`Left two-thirds   Ctrl+Win+Alt+E`),
+  so the picker teaches the keys it stands in for.
+- **Keyboard.** Arrow keys move through the tiles (the focus ring shows where you are), Tab and Shift+Tab
+  go through them in reading order, Home and End jump to the first and last, Enter or Space picks,
+  Backspace goes back from a grid, Esc closes. A snap hotkey pressed while the panel is open
+  (Ctrl+Win+Alt+Left, ...) snaps the window you were in, not the panel, and closes it.
+- **Closing without a snap:** Esc, the picker key again, Alt+F4, or a click anywhere outside the panel.
+  The window you were in keeps its place and gets the focus back. Pressing Win with the panel open closes
+  it too; when you close Start again, the window you were in has the focus, as it would without the picker.
+- The panel follows Windows' light or dark app theme (`SnapPicker.Theme := "light"` or `"dark"` in
+  `hotkeys.ahk` forces one); it is drawn for the scale of its screen, so it is sharp at any DPI. The key is
+  the line `SnapPickerKey := "Space"`, under the same `SnapModifier` as the snap keys.
+- Nothing to pick (the desktop, the taskbar, Start, a window without a frame was active): the panel does
+  not open; a tooltip says why.
+- Released Alt: the panel keeps the keyboard until Alt is up, so pressing the picker key again or a snap key
+  while it is open never hands a lone Alt release to your window (no key tips, no menu bar). The race of
+  the section above applies to the picker key too: a program that sends Ctrl+Win+Alt+Space in one burst
+  releases Alt into your window before the panel can take the keyboard, and Notepad then shows its badges.
+
+On the test VM the panel is on the screen 35 ms after the key at 100% and 38 ms at 150% (medians of 106
+openings; worst 81 and 65 ms), and a click puts the window on its cell in 38 / 40 ms (medians; worst
+78 / 95 ms; by keyboard worst 102 ms). Details: `docs/picker-design.md` section 13.
+
+## Use it from your own script
+
+```ahk
+#Include lib\snap.ahk
+
+^#!Left::SnapLeftHalf()                    ; the active window
+F9::SnapToCell(4, 1, 2, 1, 2)              ; columns 2-3 of a 4-column grid (= SnapCenterHalf)
+F10::SnapToCell(3, 3, 2, 2, , , "ahk_exe notepad.exe")   ; the middle cell of a 3 x 3 grid, any WinTitle
+F11::Snap.Layout("RightTwoThirds", hwnd)   ; a named layout, for an explicit window handle
+```
+
+- `SnapToCell(cols, rows, col, row, colSpan := 1, rowSpan := 1, win := "A", monitor := 0)` is the one
+  function under everything. `win` is `"A"` (the active window), a window handle or any AutoHotkey
+  WinTitle; `monitor` 0 means the monitor the window is on.
+- Every named layout is one row of the table `Snap.Layouts` (name, label, group, grid and cell), which
+  the helpers, the hotkey table and the layout picker read (a new row appears in the picker by itself;
+  `Snap.GroupRows` says which families get their own tiles and which open a grid). `Snap.Layout(name, win)`
+  snaps to a row by name; `SnapBindHotkeys(modifier, [[key, SnapLeftHalf], [key, "CenterHalf"], ...])`
+  binds a table of keys.
+- Every call returns a result: `ok` (frame exactly on the cell), `status` (`exact`, `approx`,
+  `inexact`, `size-limit`, `fixed-size`, `refused`), `reason`, `cell`, `frame`, `err` (pixels per side), `ms`,
+  `moves`, `forced`, `late`, `corners` (`square`, `unchanged`, or `round:line`, see below). `Snap.Last` holds the latest one; `Snap.LogFile := "path"` appends each as a
+  JSON line.
+
+Settings (in `hotkeys.ahk`): `Snap.SquareCorners` (default on: square corners while snapped, as Windows
+does for its own snapped windows; restored when you drag the window away or the script exits; kept
+round only where square corners would leave a 1 px see-through line inside the window's border, see
+below),
+`Snap.BorderColor` (default off; e.g. `0x757575` gives snapped windows an opaque border so the 2 px seam
+between two of them is not tinted by the wallpaper), `Snap.Animate` (default off), `Snap.ForceSize`
+(default off; squeezes a window below its own minimum size, its content may break), `Snap.Notify`.
+
+## How it gets the pixels right
+
+Windows 10 and 11 give most windows invisible resize borders (7 px left, right and bottom at 100%,
+more at higher scales, 5 for Notepad, 0 for borderless windows), and `WinMove` / `WinGetPos` include
+them. The library never assumes a number: at snap time it reads the window rectangle and the visible
+frame the compositor reports (`DWMWA_EXTENDED_FRAME_BOUNDS`), in physical pixels (per-monitor DPI aware
+for the duration of the call), moves the window with one `SetWindowPos` so that the visible frame lands
+on the cell, and reads the frame back. One kind of window is not drawn where that frame says: an app
+whose own DPI is above its monitor's (an older, system-DPI-aware app such as Font Viewer or an
+AutoHotkey Gui after you lowered the scale, or on a second monitor with a lower scale than the main one)
+is shrunk by Windows as a bitmap, and its border is drawn up to 1 px inside the compositor's frame. For
+those the library computes where the pixels really are (from the window's DPI, the monitor's and the
+window's border size) and puts that on the cell instead; `frame` in the result is that painted frame. Cell edges are computed once per grid (`left + i * width // n`),
+so neighbours use the identical coordinate and an uneven width just makes one cell 1 px wider.
+Maximized, minimized and Windows-snapped windows are restored straight onto the cell in one
+`SetWindowPlacement` call without the restore animation. No `WinMove`, no `A_WinDelay` sleeps.
+The full specification is [`docs/design.md`](docs/design.md).
+
+When a window cannot take its cell exactly, the result says so and the library follows a fixed policy:
+
+| Status | When | What happens |
+| --- | --- | --- |
+| `size-limit` | the app has a minimum or maximum size (Edge and Task Manager are at least 502 px wide at 100%, Terminal 466, Paint 690 x 493, Calculator 502 px high) | the window keeps the size it insists on, the edge at the screen side is flush, the surplus overlaps the neighbour; it never runs past the work area (in a middle cell such as the middle row third it is pulled back until its far edge meets the taskbar, and overlaps both neighbours); a tooltip says so. `Snap.ForceSize := true` squeezes it instead |
+| `fixed-size` | the window cannot be resized at all (dialogs, Character Map) | moved, not resized, anchored the same way |
+| `approx` | DPI-virtualized windows (an old app bitmap-stretched by Windows on a scaled screen) that physically cannot reach every pixel | never a gap between neighbours: an inner edge overlaps by 1 px (2 px where 1 would leave the see-through line below); a work-area edge at most 1 px short, never past it; checked on the final frame |
+| `approx` | a bitmap-shrunk window (above) whose rectangle crosses the monitor's edge, where Windows rounds its width | painted flush with every edge you can see: the part that does not fit is 1 or 2 px off the screen, never short of a work-area edge; an inner edge may overlap 1 px |
+| `inexact` | the same windows when the bounded search ran out (9 tries, 15 where the see-through line is in play, or 250 ms) before reaching that promise; not seen with the normal budget | the closest frame found; `err` says by how much; a tooltip says so |
+| `refused` | the desktop, the taskbar, Start, Task View, borderless or hidden windows, a hung app (200 ms probe), an elevated window when the script is not elevated | nothing moves; a tooltip for the cases you can act on |
+
+**Square corners and the see-through line.** Measured on Windows 11 25H2: with square corners
+(`DWMWCP_DONOTROUND`), Windows draws a window's border at most 2 px thick but leaves the window's whole
+1-logical-pixel border band transparent. Where that band is wider than 2 px, a 1 px line of desktop shows
+between the border and the content: on every window at 250% and 300% (Windows' own Win+Arrow snap shows
+it too), and on bitmap-stretched windows on the right side for some sizes (at 150%: when the window's
+logical width and height are both odd; at 175% and 225%: three of sixteen size classes). Rounded corners
+never show it. So the library picks, for a stretched window at 150%, 175% or 225%, a size without the
+line (that is the reason for the 2 px case of `approx`), and keeps the corners round (`corners:
+"round:line"`) only where no such size exists or the scale is one where every size shows it.
+
+## Tests
+
+Everything runs on the Windows 11 test VM (`winvm`, see `~/.claude/windows-vm.md`) from the host:
+
+```bash
+winvm up
+test/run-all.sh                 # the whole plan at 1280x800, 1360x768, 1219x711 (docked bars), 1920x1080 at 150% and 125%
+test/run-all.sh D1              # one display only
+TIMEOUT=900 test/vm.sh run snap-test.ahk 8 display=D1        # one scenario
+TIMEOUT=900 test/vm.sh run snap-test.ahk tiling display=D1   # every tiling scenario
+test/vm.sh main && test/vm.sh run picker-keys.ahk all regedit # the picker through its real hotkey, mouse and keys
+TIMEOUT=600 test/vm.sh run picker-test.ahk pixels tag=D1      # every picker screen and state, pixel for pixel
+```
+
+`test/run-all.sh` exits non-zero if any scenario fails: any gap or overlap pixel, any frame not on its
+cell, any snap of 400 ms or more, desktop showing inside a window's frame, Notepad's access-key badges
+after a hotkey. Screenshots of every measured layout (over a magenta and a green
+backdrop) and the JSON output land in `test/artifacts/run-<stamp>/` (git-ignored).
+
+To look at a layout yourself, run one scenario in show mode: it snaps the windows through the library,
+leaves them there and keeps the script alive (so they stay square-cornered) until stopped.
+
+```bash
+test/vm.sh bg snap-test.ahk 8 show=1               # scenario 8, step 1 (six sixths), real wallpaper behind
+test/vm.sh shot sixths                             # -> test/artifacts/sixths.png
+test/vm.sh bg snap-test.ahk 8 show=1 backdrop      # same over the loud magenta backdrop (green: backdrop=green)
+test/vm.sh bg snap-test.ahk 8 show=1 border=757575 # with opaque window borders
+test/vm.sh run snap-test.ahk stop                  # end it (corners restored)
+```
+
+The picker has the same kind of show mode: it opens the panel on a test window in a given state and leaves
+it on the screen.
+
+```bash
+test/vm.sh bg picker-test.ahk show=first            # the first screen (theme=dark for the dark one)
+test/vm.sh bg picker-test.ahk show=grid:Sixths:2,2  # the sixths grid with the bottom-centre cell under the pointer
+test/vm.sh run picker-test.ahk stop
+```
+
+The scenarios, their steps, how gap and overlap are measured, and what a seam looks like up close
+are in [`test/README.md`](test/README.md).
+
+Not covered by any test: Windows 10, more than one monitor and mixed DPI (bitmap-shrunk windows are
+tested by lowering the scale under open windows; a real second monitor with a lower scale was not tried), a non-elevated script
+against elevated windows (UAC is off on the VM), Chrome, Firefox, Office, Qt and Java apps, dark theme,
+an auto-hide taskbar, a real (not synthetic) keyboard. Scales above 150% were measured by hand for the
+see-through line only (125% to 300%), not by the test plan.

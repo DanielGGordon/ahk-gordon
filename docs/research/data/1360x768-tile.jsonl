@@ -1,0 +1,14 @@
+{"cell":"0,0 453x360","err":"0/0/0/0","frame":"0,0 453x360","kind":"notepad","ok":1,"passes":1}
+{"cell":"453,0 454x360","err":"0/0/0/0","frame":"453,0 454x360","kind":"explorer","ok":1,"passes":1}
+{"cell":"907,0 453x360","err":"0/0/0/0","frame":"907,0 453x360","kind":"conhost","ok":1,"passes":1}
+{"cell":"0,360 453x360","err":"0/0/0/0","frame":"0,360 453x360","kind":"vscode","ok":1,"passes":1}
+{"cell":"453,360 454x360","err":"0/0/0/0","frame":"453,360 454x360","kind":"win32","ok":1,"passes":1}
+{"cell":"907,360 453x360","err":"0/0/0/0","frame":"907,360 453x360","kind":"regedit","ok":1,"passes":1}
+{"border":"","cornerPixels":0,"gapBox":"","gapPixels":0,"grid":"3x2","mode":"compensated","overlapPixels":0,"png":"C:\\ahk-gordon\\out\\tile-1360-3x2-square.png","seamAcrossHorizontal":"ECECEC EAEAEA 9A2C9A | 9E2F9E 121314 121314 ","seamAcrossVertical":"E2E2E2 DFDFDF A02AA0 | A62FA6 FFFFFF FFFFFF ","square":1,"summary":"1360-3x2-square","workArea":"0,0 1360x720","xEdges":"0,453,907,1360","yEdges":"0,360,720"}
+{"cell":"0,0 453x360","err":"0/0/0/0","frame":"0,0 453x360","kind":"notepad","ok":1,"passes":1}
+{"cell":"453,0 454x360","err":"0/0/0/0","frame":"453,0 454x360","kind":"explorer","ok":1,"passes":1}
+{"cell":"907,0 453x360","err":"0/0/0/0","frame":"907,0 453x360","kind":"conhost","ok":1,"passes":1}
+{"cell":"0,360 453x360","err":"0/0/0/0","frame":"0,360 453x360","kind":"vscode","ok":1,"passes":1}
+{"cell":"453,360 454x360","err":"0/0/0/0","frame":"453,360 454x360","kind":"win32","ok":1,"passes":1}
+{"cell":"907,360 453x360","err":"0/0/0/0","frame":"907,360 453x360","kind":"regedit","ok":1,"passes":1}
+{"border":"","cornerPixels":326,"gapBox":"","gapPixels":0,"grid":"3x2","mode":"compensated","overlapPixels":0,"png":"C:\\ahk-gordon\\out\\tile-1360-3x2-comp.png","seamAcrossHorizontal":"ECECEC EAEAEA 9A2C9A | 9E2F9E 121314 121314 ","seamAcrossVertical":"E2E2E2 E0E0E0 A02AA0 | A62FA6 FFFFFF FFFFFF ","square":0,"summary":"1360-3x2-comp","workArea":"0,0 1360x720","xEdges":"0,453,907,1360","yEdges":"0,360,720"}

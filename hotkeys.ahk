@@ -1,0 +1,49 @@
+#Requires AutoHotkey v2.0
+; hotkeys.ahk -- every key binding and setting of this repo, one section per feature. Edit here.
+
+; ---- window snapping --------------------------------------------------------
+Snap.SquareCorners := true      ; square corners while snapped, like Windows' own snap (restored on un-snap)
+Snap.BorderColor := ""          ; "" = leave the border alone; e.g. 0x757575 = the opaque seam Windows' snap draws
+Snap.Animate := false           ; no restore animation when snapping a maximized or minimized window
+Snap.ForceSize := false         ; true = squeeze windows below their own minimum size (their content may break)
+Snap.Notify := "problems"       ; tooltip when a snap is refused, a window keeps its own minimum size or ends inexact; "off"
+
+SnapModifier := "^#!"                 ; Ctrl+Win+Alt. Change this line to move every snap key.
+SnapKeys := [
+    ; key       action                        ; where the key sits is where the window goes
+    ["Left",    SnapLeftHalf],
+    ["Right",   SnapRightHalf],
+    ["Up",      SnapTopHalf],
+    ["Down",    SnapBottomHalf],
+    ["u",       SnapTopLeftQuarter],          ; U I
+    ["i",       SnapTopRightQuarter],         ; J K
+    ["j",       SnapBottomLeftQuarter],
+    ["k",       SnapBottomRightQuarter],
+    ["d",       SnapLeftThird],               ; D F G = left, centre, right column
+    ["f",       SnapCenterThird],
+    ["g",       SnapRightThird],
+    ["e",       SnapLeftTwoThirds],           ; E above D-F, T above F-G
+    ["t",       SnapRightTwoThirds],
+    ["c",       SnapLeftFourth],              ; C V B, the row under D F G: 25% | 50% | 25%
+    ["v",       SnapCenterHalf],
+    ["b",       SnapRightFourth],
+    ["y",       SnapTopThird],                ; Y H N run down the keyboard = top, middle, bottom row
+    ["h",       SnapMiddleThird],
+    ["n",       SnapBottomThird],
+    ["o",       SnapTopTwoThirds],            ; O above L
+    ["l",       SnapBottomTwoThirds],
+    ["7",       SnapTopLeftSixth],            ; 7 8 9 = top row of the 3 x 2 grid
+    ["8",       SnapTopCenterSixth],
+    ["9",       SnapTopRightSixth],
+    ["m",       SnapBottomLeftSixth],         ; M , . = bottom row
+    [",",       SnapBottomCenterSixth],
+    [".",       SnapBottomRightSixth],
+    ["Enter",   SnapFull],
+]
+SnapBindHotkeys(SnapModifier, SnapKeys)
+
+; ---- layout picker ------------------------------------------------------------
+; A panel of thumbnails: click where the active window should go (docs/picker-design.md).
+SnapPicker.Theme := "auto"            ; "auto" follows Windows' app theme; "light" or "dark" forces one
+SnapPickerKey := "Space"              ; with SnapModifier: Ctrl+Win+Alt+Space opens the picker
+SnapPickerBind(SnapModifier, SnapPickerKey, SnapKeys)
