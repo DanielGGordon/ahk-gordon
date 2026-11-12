@@ -1,0 +1,11 @@
+{"after800ms":"300x200","asked":"300x200","client":"201,131 298x168","forced":"300x200","forcedMs":"3.8","kind":"win32","lateChanges":0,"normal":"300x293"}
+{"after800ms":"300x200","asked":"300x200","client":"201,100 322x199","forced":"300x200","forcedMs":"26.6","kind":"notepad","lateChanges":0,"normal":"324x200"}
+{"after800ms":"300x200","asked":"300x200","client":"201,100 298x199","forced":"300x200","forcedMs":"28.7","kind":"explorer","lateChanges":0,"normal":"300x236"}
+{"after800ms":"300x200","asked":"300x200","client":"201,100 298x199","forced":"300x200","forcedMs":"17.8","kind":"terminal","lateChanges":0,"normal":"466x200"}
+{"after800ms":"300x200","asked":"300x200","client":"201,100 298x199","forced":"300x200","forcedMs":"8.4","kind":"edge","lateChanges":0,"normal":"502x200"}
+{"after800ms":"300x200","asked":"300x200","client":"201,100 298x199","forced":"300x200","forcedMs":"2.5","kind":"vscode","lateChanges":0,"normal":"402x271"}
+{"after800ms":"300x200","asked":"300x200","client":"201,100 298x199","forced":"300x200","forcedMs":"8.7","kind":"calc","lateChanges":0,"normal":"322x502"}
+{"after800ms":"300x200","asked":"300x200","client":"201,100 298x199","forced":"300x200","forcedMs":"8.1","kind":"settings","lateChanges":0,"normal":"348x322"}
+{"after800ms":"300x200","asked":"300x200","client":"201,131 298x168","forced":"300x200","forcedMs":"17.1","kind":"paint","lateChanges":0,"normal":"690x493"}
+{"after800ms":"300x200","asked":"300x200","client":"201,100 298x199","forced":"300x200","forcedMs":"22.4","kind":"taskmgr","lateChanges":0,"normal":"502x321"}
+{"after800ms":"300x200","asked":"300x200","client":"201,131 298x168","forced":"300x200","forcedMs":"1.2","kind":"gui-minmax","lateChanges":0,"normal":"402x332"}

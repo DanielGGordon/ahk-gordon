@@ -1,0 +1,6 @@
+{"heightMod2":1,"heightMod3":0,"widthMod2":1,"widthMod3":1,"workArea":"61,41 1219x711"}
+{"cornerPixels":0,"emptyCells":0,"frameErrors":"none","gapPixels":0,"grid":"2x2","note":"","overlapPixels":0,"windows":4,"worstMs":30.899999999999999,"xEdges":"61 670 1280 ","yEdges":"41 396 752 "}
+{"cornerPixels":0,"emptyCells":0,"frameErrors":"none","gapPixels":0,"grid":"3x2","note":"","overlapPixels":0,"windows":6,"worstMs":15.83,"xEdges":"61 467 873 1280 ","yEdges":"41 396 752 "}
+{"cornerPixels":0,"emptyCells":0,"frameErrors":"vscode:0/0/0/34 win32:0/56/0/0 ","gapPixels":0,"grid":"2x3","note":"","overlapPixels":54844,"windows":6,"worstMs":32.380000000000003,"xEdges":"61 670 1280 ","yEdges":"41 278 515 752 "}
+{"cornerPixels":190,"emptyCells":3,"frameErrors":"vscode:0/0/0/34 win32:0/0/0/56 ","gapPixels":252173,"grid":"3x3","note":"gap count includes the 3 empty cells","overlapPixels":0,"windows":6,"worstMs":21.73,"xEdges":"61 467 873 1280 ","yEdges":"41 278 515 752 "}
+{"workAreaAfter":"0,0 1280x752"}

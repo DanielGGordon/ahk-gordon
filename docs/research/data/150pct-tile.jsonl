@@ -1,0 +1,33 @@
+{"cell":"0,0 640x504","err":"0/0/0/0","frame":"0,0 640x504","kind":"notepad","ok":1,"passes":1}
+{"cell":"640,0 640x504","err":"0/0/0/0","frame":"640,0 640x504","kind":"explorer","ok":1,"passes":1}
+{"cell":"1280,0 640x504","err":"0/0/0/0","frame":"1280,0 640x504","kind":"conhost","ok":1,"passes":1}
+{"cell":"0,504 640x504","err":"0/0/0/0","frame":"0,504 640x504","kind":"vscode","ok":1,"passes":1}
+{"cell":"640,504 640x504","err":"0/0/0/0","frame":"640,504 640x504","kind":"win32","ok":1,"passes":1}
+{"cell":"1280,504 640x504","err":"0/0/0/0","frame":"1280,504 640x504","kind":"regedit","ok":1,"passes":1}
+{"border":"","cornerPixels":756,"gapBox":"","gapPixels":0,"grid":"3x2","mode":"compensated","overlapPixels":0,"png":"C:\\ahk-gordon\\out\\tile-150-3x2-comp.png","seamAcrossHorizontal":"EAEAEA 9B2C9B 9A2C9A | 9D2F9D 9E2F9E 121314 ","seamAcrossVertical":"E0E0E0 A12AA1 A02AA0 | A62FA6 A62FA6 FFFFFF ","square":0,"summary":"150-3x2-comp","workArea":"0,0 1920x1008","xEdges":"0,640,1280,1920","yEdges":"0,504,1008"}
+{"cell":"0,0 640x504","err":"-7/0/-7/-7","frame":"7,0 626x497","kind":"notepad","ok":0,"passes":1}
+{"cell":"640,0 640x504","err":"-9/0/-9/-9","frame":"649,0 622x495","kind":"explorer","ok":0,"passes":1}
+{"cell":"1280,0 640x504","err":"-9/0/-9/-9","frame":"1289,0 622x495","kind":"conhost","ok":0,"passes":1}
+{"cell":"0,504 640x504","err":"-9/0/-9/-9","frame":"9,504 622x495","kind":"vscode","ok":0,"passes":1}
+{"cell":"640,504 640x504","err":"-9/0/-9/-9","frame":"649,504 622x495","kind":"win32","ok":0,"passes":1}
+{"cell":"1280,504 640x504","err":"-9/0/-9/-9","frame":"1289,504 622x495","kind":"regedit","ok":0,"passes":1}
+{"border":"","cornerPixels":2370,"gapBox":"0,0 to 1919,1007","gapPixels":83169,"grid":"3x2","mode":"naive","overlapPixels":0,"png":"C:\\ahk-gordon\\out\\tile-150-3x2-naive.png","seamAcrossHorizontal":"C000C0 C100C1 C100C1 | A32FA3 A32FA3 121314 ","seamAcrossVertical":"DB00DB DB00DB DC00DC | DC00DC DB00DB DC00DC ","square":0,"summary":"150-3x2-naive","workArea":"0,0 1920x1008","xEdges":"0,640,1280,1920","yEdges":"0,504,1008"}
+{"cell":"0,0 640x504","err":"0/0/0/0","frame":"0,0 640x504","kind":"notepad","ok":1,"passes":1}
+{"cell":"640,0 640x504","err":"0/0/0/0","frame":"640,0 640x504","kind":"explorer","ok":1,"passes":1}
+{"cell":"1280,0 640x504","err":"0/0/0/0","frame":"1280,0 640x504","kind":"conhost","ok":1,"passes":1}
+{"cell":"0,504 640x504","err":"0/0/0/0","frame":"0,504 640x504","kind":"vscode","ok":1,"passes":1}
+{"cell":"640,504 640x504","err":"0/0/0/0","frame":"640,504 640x504","kind":"win32","ok":1,"passes":1}
+{"cell":"1280,504 640x504","err":"0/0/0/0","frame":"1280,504 640x504","kind":"regedit","ok":1,"passes":1}
+{"border":"","cornerPixels":0,"gapBox":"","gapPixels":0,"grid":"3x2","mode":"compensated","overlapPixels":0,"png":"C:\\ahk-gordon\\out\\tile-150-3x2-square.png","seamAcrossHorizontal":"EAEAEA 9B2C9B 9A2C9A | 9D2F9D 9E2F9E 121314 ","seamAcrossVertical":"E0E0E0 A02AA0 A02AA0 | A62FA6 A52FA5 FFFFFF ","square":1,"summary":"150-3x2-square","workArea":"0,0 1920x1008","xEdges":"0,640,1280,1920","yEdges":"0,504,1008"}
+{"cell":"0,0 640x504","err":"0/0/0/0","frame":"0,0 640x504","kind":"notepad","ok":1,"passes":1}
+{"cell":"640,0 640x504","err":"0/0/0/0","frame":"640,0 640x504","kind":"explorer","ok":1,"passes":1}
+{"cell":"1280,0 640x504","err":"0/0/0/0","frame":"1280,0 640x504","kind":"conhost","ok":1,"passes":1}
+{"cell":"0,504 640x504","err":"0/0/0/0","frame":"0,504 640x504","kind":"vscode","ok":1,"passes":1}
+{"cell":"640,504 640x504","err":"0/0/0/0","frame":"640,504 640x504","kind":"win32","ok":1,"passes":1}
+{"cell":"1280,504 640x504","err":"0/0/0/0","frame":"1280,504 640x504","kind":"regedit","ok":1,"passes":1}
+{"border":"757575","cornerPixels":0,"gapBox":"","gapPixels":0,"grid":"3x2","mode":"compensated","overlapPixels":0,"png":"C:\\ahk-gordon\\out\\tile-150-3x2-square-border.png","seamAcrossHorizontal":"EAEAEA 6E6E6E 6D6D6D | 757575 757575 121314 ","seamAcrossVertical":"E0E0E0 686868 686868 | 757575 757575 FFFFFF ","square":1,"summary":"150-3x2-square-border","workArea":"0,0 1920x1008","xEdges":"0,640,1280,1920","yEdges":"0,504,1008"}
+{"cell":"0,0 960x504","err":"0/0/-1/0","frame":"0,0 959x504","kind":"gui-unaware","ok":0,"passes":4}
+{"cell":"960,0 960x504","err":"0/0/0/0","frame":"960,0 960x504","kind":"regedit","ok":1,"passes":1}
+{"cell":"0,504 960x504","err":"0/0/0/0","frame":"0,504 960x504","kind":"notepad","ok":1,"passes":1}
+{"cell":"960,504 960x504","err":"0/0/0/0","frame":"960,504 960x504","kind":"gui-resize","ok":1,"passes":1}
+{"border":"","cornerPixels":0,"gapBox":"","gapPixels":0,"grid":"2x2","mode":"compensated","overlapPixels":0,"png":"C:\\ahk-gordon\\out\\tile-150-2x2-unaware.png","seamAcrossHorizontal":"A41352 A31352 9A2C9A | 8B498B 9C2F9C E8E8E8 ","seamAcrossVertical":"9B124E A53465 A02AA0 | 8E488E A52FA5 828790 ","square":1,"summary":"150-2x2-unaware","workArea":"0,0 1920x1008","xEdges":"0,960,1920","yEdges":"0,504,1008"}

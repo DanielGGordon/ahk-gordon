@@ -1,0 +1,17 @@
+#Requires AutoHotkey v2.0
+#SingleInstance Force
+; main.ahk -- the entry script. Start this one; every feature is one #Include below.
+
+; A script that is not elevated cannot move the windows of elevated programs (Task Manager, an admin
+; terminal). true = restart under AutoHotkey's UI Access executable, which can. Untested on the VM.
+UseUiAccess := false
+if UseUiAccess && !InStr(A_AhkPath, "_UIA") && !A_Args.Length {
+    try {
+        Run('*UIAccess "' A_ScriptFullPath '"')
+        ExitApp()
+    }
+}
+
+#Include lib\snap.ahk
+#Include lib\snap-picker.ahk
+#Include hotkeys.ahk

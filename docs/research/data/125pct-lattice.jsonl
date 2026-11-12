@@ -1,0 +1,3 @@
+{"test":"lattice","windows":2,"workArea":"0,0 1920x1020"}
+{"awareness":1,"bottom":"0 0 0 0 0 0 0 0 0 0 0 0","bottomMissed":0,"insets":"8/0/8/8","kind":"gui-resize","left":"0 0 0 0 0 0 0 0 0 0 0 0","leftMissed":0,"right":"0 0 0 0 0 0 0 0 0 0 0 0","rightMissed":0,"test":"lattice","top":"0 0 0 0 0 0 0 0 0 0 0 0","topMissed":0,"windowDpi":120}
+{"awareness":0,"bottom":"0 0 0 0 0 0 0 0 0 0 0 0","bottomMissed":0,"insets":"9/0/9/9","kind":"gui-unaware","left":"0 1 0 1 0 0 1 0 1 0 0 1","leftMissed":5,"right":"2 1 1 1 2 2 1 1 1 2 2 1","rightMissed":12,"test":"lattice","top":"0 0 0 0 0 0 0 0 0 0 0 0","topMissed":0,"windowDpi":96}

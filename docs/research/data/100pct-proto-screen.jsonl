@@ -1,0 +1,64 @@
+{"active":1,"apiMs":"7.3","err":"0/0/0/0","kind":"regedit","lastBadMs":"-1.0","noTransitions":0,"samples":38,"screenMs":"52.8","seq":"53:LRTB ","showCmd":4,"state":"floating","status":"ok"}
+{"active":1,"apiMs":"15.0","err":"0/0/0/0","kind":"regedit","lastBadMs":"322.7","noTransitions":0,"samples":28,"screenMs":"354.9","seq":"69:---- 323:L-T- 355:LRTB ","showCmd":4,"state":"maximized","status":"ok"}
+{"active":1,"apiMs":"34.8","err":"0/0/0/0","kind":"regedit","lastBadMs":"-1.0","noTransitions":1,"samples":31,"screenMs":"68.5","seq":"68:LRTB ","showCmd":4,"state":"maximized","status":"ok"}
+{"active":1,"apiMs":"8.1","err":"0/0/0/0","kind":"regedit","lastBadMs":"-1.0","noTransitions":0,"samples":34,"screenMs":"51.7","seq":"52:LRTB ","showCmd":4,"state":"arranged","status":"ok"}
+{"active":1,"apiMs":"15.3","err":"0/0/0/0","kind":"regedit","lastBadMs":"-1.0","noTransitions":1,"samples":28,"screenMs":"51.4","seq":"51:LRTB ","showCmd":4,"state":"arranged","status":"ok"}
+{"active":1,"apiMs":"54.1","err":"0/0/0/0","kind":"regedit","lastBadMs":"225.5","noTransitions":0,"samples":28,"screenMs":"258.0","seq":"84:LRTB 115:LRT- 258:LRTB ","showCmd":1,"state":"minimized","status":"ok"}
+{"active":1,"apiMs":"75.3","err":"0/0/0/0","kind":"regedit","lastBadMs":"-1.0","noTransitions":1,"samples":27,"screenMs":"115.5","seq":"116:LRTB ","showCmd":1,"state":"minimized","status":"ok"}
+{"active":1,"apiMs":"62.8","err":"0/0/0/0","kind":"regedit","lastBadMs":"-1.0","noTransitions":1,"samples":25,"screenMs":"101.7","seq":"102:LRTB ","showCmd":1,"state":"min-from-max","status":"ok"}
+{"active":1,"apiMs":"10.6","err":"0/0/0/0","kind":"notepad","lastBadMs":"-1.0","noTransitions":0,"samples":37,"screenMs":"36.0","seq":"36:LRTB ","showCmd":4,"state":"floating","status":"ok"}
+{"active":1,"apiMs":"95.3","err":"0/0/0/0","kind":"notepad","lastBadMs":"322.0","noTransitions":0,"samples":25,"screenMs":"355.1","seq":"134:---- 290:---B 322:-RT- 355:LRTB ","showCmd":4,"state":"maximized","status":"ok"}
+{"active":1,"apiMs":"68.6","err":"0/0/0/0","kind":"notepad","lastBadMs":"-1.0","noTransitions":1,"samples":24,"screenMs":"117.6","seq":"118:LRTB ","showCmd":4,"state":"maximized","status":"ok"}
+{"active":1,"apiMs":"14.1","err":"0/0/0/0","kind":"notepad","lastBadMs":"-1.0","noTransitions":0,"samples":38,"screenMs":"51.0","seq":"51:LRTB ","showCmd":4,"state":"arranged","status":"ok"}
+{"active":1,"apiMs":"27.7","err":"0/0/0/0","kind":"notepad","lastBadMs":"-1.0","noTransitions":1,"samples":29,"screenMs":"51.9","seq":"52:LRTB ","showCmd":4,"state":"arranged","status":"ok"}
+{"active":1,"apiMs":"64.2","err":"0/0/0/0","kind":"notepad","lastBadMs":"210.8","noTransitions":0,"samples":24,"screenMs":"248.4","seq":"115:LRT- 248:LRTB ","showCmd":1,"state":"minimized","status":"ok"}
+{"active":1,"apiMs":"80.8","err":"0/0/0/0","kind":"notepad","lastBadMs":"-1.0","noTransitions":1,"samples":31,"screenMs":"131.5","seq":"131:LRTB ","showCmd":1,"state":"minimized","status":"ok"}
+{"active":1,"apiMs":"42.6","err":"0/0/0/0","kind":"notepad","lastBadMs":"-1.0","noTransitions":1,"samples":32,"screenMs":"68.0","seq":"68:LRTB ","showCmd":1,"state":"min-from-max","status":"ok"}
+{"active":1,"apiMs":"10.2","err":"0/0/0/0","kind":"explorer","lastBadMs":"-1.0","noTransitions":0,"samples":39,"screenMs":"51.7","seq":"52:LRTB ","showCmd":4,"state":"floating","status":"ok"}
+{"active":1,"apiMs":"91.7","err":"0/0/0/0","kind":"explorer","lastBadMs":"320.3","noTransitions":0,"samples":35,"screenMs":"353.1","seq":"138:---- 320:-RT- 353:LRTB ","showCmd":4,"state":"maximized","status":"ok"}
+{"active":1,"apiMs":"84.1","err":"0/0/0/0","kind":"explorer","lastBadMs":"-1.0","noTransitions":1,"samples":29,"screenMs":"117.5","seq":"118:LRTB ","showCmd":4,"state":"maximized","status":"ok"}
+{"active":1,"apiMs":"18.2","err":"0/0/0/0","kind":"explorer","lastBadMs":"-1.0","noTransitions":0,"samples":34,"screenMs":"51.4","seq":"51:LRTB ","showCmd":4,"state":"arranged","status":"ok"}
+{"active":1,"apiMs":"18.2","err":"0/0/0/0","kind":"explorer","lastBadMs":"-1.0","noTransitions":1,"samples":39,"screenMs":"51.1","seq":"51:LRTB ","showCmd":4,"state":"arranged","status":"ok"}
+{"active":1,"apiMs":"41.1","err":"0/0/0/0","kind":"explorer","lastBadMs":"226.2","noTransitions":0,"samples":26,"screenMs":"273.1","seq":"67:LRTB 130:LRT- 273:LRTB ","showCmd":1,"state":"minimized","status":"ok"}
+{"active":1,"apiMs":"52.0","err":"0/0/0/0","kind":"explorer","lastBadMs":"-1.0","noTransitions":1,"samples":28,"screenMs":"86.7","seq":"87:LRTB ","showCmd":1,"state":"minimized","status":"ok"}
+{"active":1,"apiMs":"79.5","err":"0/0/0/0","kind":"explorer","lastBadMs":"-1.0","noTransitions":1,"samples":26,"screenMs":"116.9","seq":"117:LRTB ","showCmd":1,"state":"min-from-max","status":"ok"}
+{"active":1,"apiMs":"3.3","err":"0/0/0/0","kind":"terminal","lastBadMs":"-1.0","noTransitions":0,"samples":36,"screenMs":"35.0","seq":"35:LRTB ","showCmd":4,"state":"floating","status":"ok"}
+{"active":1,"apiMs":"24.1","err":"0/0/0/0","kind":"terminal","lastBadMs":"322.1","noTransitions":0,"samples":30,"screenMs":"354.4","seq":"71:---- 290:---B 322:L-T- 354:LRTB ","showCmd":4,"state":"maximized","status":"ok"}
+{"active":1,"apiMs":"26.9","err":"0/0/0/0","kind":"terminal","lastBadMs":"-1.0","noTransitions":1,"samples":27,"screenMs":"69.9","seq":"70:LRTB ","showCmd":4,"state":"maximized","status":"ok"}
+{"active":1,"apiMs":"14.0","err":"0/0/0/0","kind":"terminal","lastBadMs":"-1.0","noTransitions":0,"samples":32,"screenMs":"51.0","seq":"51:LRTB ","showCmd":4,"state":"arranged","status":"ok"}
+{"active":1,"apiMs":"9.5","err":"0/0/0/0","kind":"terminal","lastBadMs":"-1.0","noTransitions":1,"samples":32,"screenMs":"51.6","seq":"52:LRTB ","showCmd":4,"state":"arranged","status":"ok"}
+{"active":1,"apiMs":"49.1","err":"0/0/0/0","kind":"terminal","lastBadMs":"227.5","noTransitions":0,"samples":25,"screenMs":"259.0","seq":"90:LRTB 132:LRT- 259:LRTB ","showCmd":1,"state":"minimized","status":"ok"}
+{"active":1,"apiMs":"49.9","err":"0/0/0/0","kind":"terminal","lastBadMs":"-1.0","noTransitions":1,"samples":29,"screenMs":"94.6","seq":"95:LRTB ","showCmd":1,"state":"minimized","status":"ok"}
+{"active":1,"apiMs":"35.6","err":"0/0/0/0","kind":"terminal","lastBadMs":"-1.0","noTransitions":1,"samples":28,"screenMs":"52.1","seq":"52:LRTB ","showCmd":1,"state":"min-from-max","status":"ok"}
+{"active":1,"apiMs":"8.4","err":"0/0/0/0","kind":"edge","lastBadMs":"-1.0","noTransitions":0,"samples":30,"screenMs":"38.6","seq":"39:LRTB ","showCmd":4,"state":"floating","status":"ok"}
+{"active":1,"apiMs":"26.9","err":"0/0/0/0","kind":"edge","lastBadMs":"321.0","noTransitions":0,"samples":27,"screenMs":"355.6","seq":"67:---- 290:---B 321:-RT- 356:LRTB ","showCmd":4,"state":"maximized","status":"ok"}
+{"active":1,"apiMs":"57.7","err":"0/0/0/0","kind":"edge","lastBadMs":"-1.0","noTransitions":1,"samples":26,"screenMs":"102.9","seq":"103:LRTB ","showCmd":4,"state":"maximized","status":"ok"}
+{"active":1,"apiMs":"8.7","err":"0/0/0/0","kind":"edge","lastBadMs":"-1.0","noTransitions":0,"samples":37,"screenMs":"52.3","seq":"52:LRTB ","showCmd":4,"state":"arranged","status":"ok"}
+{"active":1,"apiMs":"24.8","err":"0/0/0/0","kind":"edge","lastBadMs":"-1.0","noTransitions":1,"samples":26,"screenMs":"72.0","seq":"72:LRTB ","showCmd":4,"state":"arranged","status":"ok"}
+{"active":1,"apiMs":"31.2","err":"0/0/0/0","kind":"edge","lastBadMs":"227.6","noTransitions":0,"samples":26,"screenMs":"259.6","seq":"67:LRTB 132:LRT- 260:LRTB ","showCmd":1,"state":"minimized","status":"ok"}
+{"active":1,"apiMs":"55.2","err":"0/0/0/0","kind":"edge","lastBadMs":"-1.0","noTransitions":1,"samples":26,"screenMs":"85.1","seq":"85:LRTB ","showCmd":1,"state":"minimized","status":"ok"}
+{"active":1,"apiMs":"45.3","err":"0/0/0/0","kind":"edge","lastBadMs":"-1.0","noTransitions":1,"samples":27,"screenMs":"85.8","seq":"86:LRTB ","showCmd":1,"state":"min-from-max","status":"ok"}
+{"active":1,"apiMs":"3.1","err":"0/0/0/0","kind":"vscode","lastBadMs":"-1.0","noTransitions":0,"samples":32,"screenMs":"35.4","seq":"35:LRTB ","showCmd":4,"state":"floating","status":"ok"}
+{"active":1,"apiMs":"9.5","err":"0/0/0/0","kind":"vscode","lastBadMs":"307.7","noTransitions":0,"samples":32,"screenMs":"339.6","seq":"53:---- 308:--T- 340:LRTB ","showCmd":4,"state":"maximized","status":"ok"}
+{"active":1,"apiMs":"13.2","err":"0/0/0/0","kind":"vscode","lastBadMs":"-1.0","noTransitions":1,"samples":28,"screenMs":"53.5","seq":"54:LRTB ","showCmd":4,"state":"maximized","status":"ok"}
+{"active":1,"apiMs":"3.4","err":"0/0/0/0","kind":"vscode","lastBadMs":"-1.0","noTransitions":0,"samples":33,"screenMs":"51.7","seq":"52:LRTB ","showCmd":4,"state":"arranged","status":"ok"}
+{"active":1,"apiMs":"3.8","err":"0/0/0/0","kind":"vscode","lastBadMs":"-1.0","noTransitions":1,"samples":38,"screenMs":"51.3","seq":"51:LRTB ","showCmd":4,"state":"arranged","status":"ok"}
+{"active":1,"apiMs":"24.2","err":"0/0/0/0","kind":"vscode","lastBadMs":"228.7","noTransitions":0,"samples":27,"screenMs":"258.9","seq":"53:LRTB 132:LRT- 259:LRTB ","showCmd":1,"state":"minimized","status":"ok"}
+{"active":1,"apiMs":"19.3","err":"0/0/0/0","kind":"vscode","lastBadMs":"-1.0","noTransitions":1,"samples":36,"screenMs":"51.2","seq":"51:LRTB ","showCmd":1,"state":"minimized","status":"ok"}
+{"active":1,"apiMs":"22.2","err":"0/0/0/0","kind":"vscode","lastBadMs":"-1.0","noTransitions":1,"samples":30,"screenMs":"51.2","seq":"51:LRTB ","showCmd":1,"state":"min-from-max","status":"ok"}
+{"active":1,"apiMs":"13.1","err":"0/0/0/0","kind":"calc","lastBadMs":"-1.0","noTransitions":0,"samples":26,"screenMs":"71.2","seq":"71:LRTB ","showCmd":4,"state":"floating","status":"ok"}
+{"active":1,"apiMs":"28.3","err":"0/0/0/0","kind":"calc","lastBadMs":"306.1","noTransitions":0,"samples":32,"screenMs":"340.4","seq":"70:---- 306:-RT- 340:LRTB ","showCmd":4,"state":"maximized","status":"ok"}
+{"active":1,"apiMs":"34.7","err":"0/0/0/0","kind":"calc","lastBadMs":"-1.0","noTransitions":1,"samples":32,"screenMs":"68.9","seq":"69:LRTB ","showCmd":4,"state":"maximized","status":"ok"}
+{"active":1,"apiMs":"8.3","err":"0/0/0/0","kind":"calc","lastBadMs":"-1.0","noTransitions":0,"samples":31,"screenMs":"54.1","seq":"54:LRTB ","showCmd":4,"state":"arranged","status":"ok"}
+{"active":1,"apiMs":"7.6","err":"0/0/0/0","kind":"calc","lastBadMs":"-1.0","noTransitions":1,"samples":26,"screenMs":"53.2","seq":"53:LRTB ","showCmd":4,"state":"arranged","status":"ok"}
+{"active":1,"apiMs":"43.7","err":"0/0/0/0","kind":"calc","lastBadMs":"225.7","noTransitions":0,"samples":27,"screenMs":"261.1","seq":"70:LRTB 103:LRT- 261:LRTB ","showCmd":1,"state":"minimized","status":"ok"}
+{"active":1,"apiMs":"50.6","err":"0/0/0/0","kind":"calc","lastBadMs":"-1.0","noTransitions":1,"samples":29,"screenMs":"85.9","seq":"86:LRTB ","showCmd":1,"state":"minimized","status":"ok"}
+{"active":1,"apiMs":"38.0","err":"0/0/0/0","kind":"calc","lastBadMs":"-1.0","noTransitions":1,"samples":26,"screenMs":"67.9","seq":"68:LRTB ","showCmd":1,"state":"min-from-max","status":"ok"}
+{"active":1,"apiMs":"2.4","err":"0/0/0/0","kind":"gui-resize","lastBadMs":"-1.0","noTransitions":0,"samples":38,"screenMs":"34.4","seq":"34:LRTB ","showCmd":4,"state":"floating","status":"ok"}
+{"active":1,"apiMs":"10.0","err":"0/0/0/0","kind":"gui-resize","lastBadMs":"338.1","noTransitions":0,"samples":33,"screenMs":"369.5","seq":"54:---- 305:-RTB 338:L-T- 370:LRTB ","showCmd":4,"state":"maximized","status":"ok"}
+{"active":1,"apiMs":"10.4","err":"0/0/0/0","kind":"gui-resize","lastBadMs":"-1.0","noTransitions":1,"samples":30,"screenMs":"57.2","seq":"57:LRTB ","showCmd":4,"state":"maximized","status":"ok"}
+{"active":1,"apiMs":"3.2","err":"0/0/0/0","kind":"gui-resize","lastBadMs":"-1.0","noTransitions":0,"samples":41,"screenMs":"51.0","seq":"51:LRTB ","showCmd":4,"state":"arranged","status":"ok"}
+{"active":1,"apiMs":"5.8","err":"0/0/0/0","kind":"gui-resize","lastBadMs":"-1.0","noTransitions":1,"samples":35,"screenMs":"51.6","seq":"52:LRTB ","showCmd":4,"state":"arranged","status":"ok"}
+{"active":0,"apiMs":"9.2","err":"0/0/0/0","kind":"gui-resize","lastBadMs":"230.1","noTransitions":0,"samples":27,"screenMs":"261.9","seq":"38:LRTB 134:LRT- 262:LRTB ","showCmd":1,"state":"minimized","status":"ok"}
+{"active":0,"apiMs":"11.4","err":"0/0/0/0","kind":"gui-resize","lastBadMs":"-1.0","noTransitions":1,"samples":32,"screenMs":"40.0","seq":"40:LRTB ","showCmd":1,"state":"minimized","status":"ok"}
+{"active":0,"apiMs":"10.8","err":"0/0/0/0","kind":"gui-resize","lastBadMs":"-1.0","noTransitions":1,"samples":40,"screenMs":"36.0","seq":"36:LRTB ","showCmd":1,"state":"min-from-max","status":"ok"}

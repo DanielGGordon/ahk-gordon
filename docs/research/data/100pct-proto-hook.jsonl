@@ -1,0 +1,7 @@
+{"hook":1}
+{"after":"60,46 640x752","before":"0,0 640x752","events":"START@226 END@314 ","kind":"regedit","moved":1,"test":"mouse-drag"}
+{"arranged":1,"corner33":1,"events":"","frame":"640,0 640x752","kind":"regedit","test":"win+right"}
+{"after":"60,46 640x752","before":"0,0 640x752","events":"START@209 END@300 ","kind":"notepad","moved":1,"test":"mouse-drag"}
+{"arranged":1,"corner33":1,"events":"","frame":"640,0 640x752","kind":"notepad","test":"win+right"}
+{"after":"60,46 640x752","before":"0,0 640x752","events":"START@193 END@282 ","kind":"gui-resize","moved":1,"test":"mouse-drag"}
+{"arranged":1,"corner33":1,"events":"","frame":"640,0 640x752","kind":"gui-resize","test":"win+right"}
