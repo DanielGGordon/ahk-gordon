@@ -6,7 +6,8 @@ Dan's AutoHotkey v2 scripts. Stock AutoHotkey v2.0 or later, no other dependenci
 
 The first feature is **pixel-perfect window snapping**: halves, thirds (columns and rows, and
 two-thirds), quarters, a 3 x 2 grid of sixths, a 25% | 50% | 25% column layout, and one general
-"grid cell" function underneath them all. Windows that share an edge meet with no gap and no overlap
+"grid cell" function underneath them all. On top of it, **layouts** fill the whole screen with your last
+few windows at once (Ctrl+Win+Alt+1 to 6). Windows that share an edge meet with no gap and no overlap
 between what you actually see of them, and outer windows sit flush against the edges of the screen's
 work area (the screen minus the taskbar). Every snap finishes in well under 400 ms.
 
@@ -49,6 +50,60 @@ program that sends the whole Ctrl+Win+Alt+key chord in one burst (a macro tool, 
 On the test VM that happened on 3 of 60 first presses after a restart, and on every press when the snap
 was held back 20 ms. Keys pressed by hand are released tens of milliseconds apart, but no real keyboard
 was tested.
+
+## Layouts: several windows at once
+
+The keys above move **one** window, the active one. A **layout** moves **several**: one key takes the
+windows you used last and fills the whole screen with them, one window per place, every one placed as
+exactly as a single snap.
+
+All with **Ctrl+Win+Alt** held. The digit is the number of windows (5 is the one with the 50% in the middle).
+
+| Key | Layout | Windows | Where the most recent window goes | Function |
+| --- | --- | --- | --- | --- |
+| 1 | top half, bottom half | 2 | top | `SnapSplitTopBottom` |
+| 2 | left half, right half | 2 | left | `SnapSplitLeftRight` |
+| 3 | three equal columns | 3 | left column | `SnapSplitThreeColumns` |
+| 4 | four-way, 2 x 2 | 4 | top left | `SnapSplitFourWay` |
+| 5 | 25% \| 50% \| 25% columns | 3 | the 50% in the middle | `SnapSplitWideCenter` |
+| 6 | six-way, 3 x 2 | 6 | top left | `SnapSplitSixWay` |
+
+- **Which windows.** The active window, then the window you were in before it, and so on, as many as
+  the layout has places: the windows Alt+Tab would show (no tool windows, dialogs, the desktop, the taskbar
+  or the picker panel), minimized and hung windows skipped. Always-on-top windows count by when you used
+  them too. Windows on any monitor count, and all of them move to the monitor the active window is on
+  (`SnapSplit.AnyMonitor := false` takes only windows already there).
+- A window that cannot be moved (it stopped responding, or it belongs to a program running as
+  administrator while this script does not) is passed over, and the next window takes its place.
+  A window that was only not responding is taken again as soon as it answers.
+- **Where they go.** The most recent window gets the first place: the middle for 25% | 50% | 25%,
+  otherwise the top left, and the others follow left to right, then top to bottom (for 25 | 50 | 25: middle,
+  left, right).
+- **Press the same key again** and every window moves on by one place (the last one to the first place),
+  so a second press is how you get a different window into the middle. That works while the same windows
+  are still the most recent ones and still where the last press put them; otherwise the key starts over.
+  Holding the key down does it once, not once per key repeat.
+- The window you were in keeps the keyboard focus. The windows of the layout come to the front, the one
+  you were in on top; always-on-top windows stay on top (also an always-on-top palette that belongs to one
+  of the windows). A maximized window is restored into its place.
+- **Fewer windows than places:** the first places are filled and the rest stay empty. **No window at all**
+  (everything minimized): nothing moves and a tooltip says so.
+- A window that cannot be as small as its place (Edge is at least 502 px wide, so it overlaps its
+  neighbour in a 25% column at 1280 x 800) behaves as in single snapping: it keeps its own minimum size
+  and stays inside the screen.
+- "The window you were in before" is read from the stacking order of the windows (clicking a window puts
+  it on top). So a window that came to the front without you clicking it (an app that pops a window up
+  behind your back, a window another program raised) counts as more recent than the one you used before.
+  Always-on-top windows are always at the front, so for them the script remembers when you activated
+  them; one you last used before the script started counts as the oldest.
+
+On the test VM (no graphics card, so slower than a normal PC) a layout of ordinary windows takes about 13
+to 50 ms from the key press to the last window in its place (the slowest single press measured: 113 ms).
+The slowest case is six maximized windows of big apps: typically 75 ms at 1280 x 800 and 95 ms at
+1920 x 1080 150%, at worst 207 ms in 110 presses at three display settings, when Windows Terminal, which cannot be as narrow as its
+place, first lands half off the screen and is pulled back once it has laid itself out. The windows are
+moved all at once, not one after the other. Details and every number: `docs/design.md` section 19,
+*Measured*.
 
 ## The layout picker: click where the window goes
 
@@ -96,6 +151,11 @@ F10::SnapToCell(3, 3, 2, 2, , , "ahk_exe notepad.exe")   ; the middle cell of a 
 F11::Snap.Layout("RightTwoThirds", hwnd)   ; a named layout, for an explicit window handle
 ```
 
+- Layouts: `#Include lib\snap-split.ahk`, then `SnapSplitLeftRight()` and the other five, or
+  `SnapSplit.Apply("SixWay")`; each layout is one row of `SnapSplit.SplitRows` (name, label, the places in
+  fill order as names of `Snap.Layouts` or `[cols, rows, col, row, colSpan, rowSpan]`), so a seventh is one
+  more row. `SnapSplitBind(modifier, [[key, SnapSplitLeftRight], ...])` binds keys. Apply returns which
+  windows it took (`hwnds`, by place) and each one's snap result (`results`); `SnapSplit.Last` holds it.
 - `SnapToCell(cols, rows, col, row, colSpan := 1, rowSpan := 1, win := "A", monitor := 0)` is the one
   function under everything. `win` is `"A"` (the active window), a window handle or any AutoHotkey
   WinTitle; `monitor` 0 means the monitor the window is on.
@@ -167,12 +227,14 @@ test/run-all.sh D1              # one display only
 TIMEOUT=900 test/vm.sh run snap-test.ahk 8 display=D1        # one scenario
 TIMEOUT=900 test/vm.sh run snap-test.ahk tiling display=D1   # every tiling scenario
 test/vm.sh main && test/vm.sh run picker-keys.ahk all regedit # the picker through its real hotkey, mouse and keys
+test/vm.sh main && TIMEOUT=600 test/vm.sh run split-keys.ahk all tag=D1   # the six layouts through Ctrl+Win+Alt+1..6
 TIMEOUT=600 test/vm.sh run picker-test.ahk pixels tag=D1      # every picker screen and state, pixel for pixel
 ```
 
 `test/run-all.sh` exits non-zero if any scenario fails: any gap or overlap pixel, any frame not on its
 cell, any snap of 400 ms or more, desktop showing inside a window's frame, Notepad's access-key badges
-after a hotkey. Screenshots of every measured layout (over a magenta and a green
+after a hotkey, a layout key that takes the wrong windows, puts one in the wrong place, moves the focus or
+takes 400 ms or more to the last window. Screenshots of every measured layout (over a magenta and a green
 backdrop) and the JSON output land in `test/artifacts/run-<stamp>/` (git-ignored).
 
 To look at a layout yourself, run one scenario in show mode: it snaps the windows through the library,

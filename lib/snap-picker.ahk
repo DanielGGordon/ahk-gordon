@@ -82,6 +82,7 @@ class SnapPicker {
             this._gui.OnEvent("Escape", (*) => SnapPicker.Close("esc"))
             this._gui.OnEvent("Close", (*) => (SnapPicker.Close("esc"), true))
             this.Hwnd := this._gui.Hwnd
+            Snap.Exclude[this.Hwnd] := "picker"                  ; never a target of a snap or a multi-window layout
             Win32.DwmSetInt(this.Hwnd, 3, 1)                     ; DWMWA_TRANSITIONS_FORCEDISABLED: no open/close animation
             DllCall("imm32\ImmAssociateContextEx", "ptr", this.Hwnd, "ptr", 0, "uint", 0)   ; no input method: nothing to type into
             hdc := DllCall("GetDC", "ptr", 0, "ptr")
@@ -155,7 +156,7 @@ class SnapPicker {
                 hwnd := this._handTo, this._handTo := 0
                 SetTimer(this._handToTimer, 0)
             }
-            why := hwnd = this.Hwnd ? "picker" : Snap.Eligibility(hwnd)
+            why := Snap.Eligibility(hwnd)                  ; the panel itself is "picker" (Snap.Exclude, set in Init)
             if why != "" {
                 if Snap.Notify != "off"
                     this._Tip(why = "no-frame" ? "Snap picker: this window has no frame to snap" : "Snap picker: click a window first")

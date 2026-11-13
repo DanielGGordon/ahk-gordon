@@ -7,6 +7,7 @@
 #   test/vm.sh bg  <script.ahk> [args]    sync, start detached (resident scripts)
 #   test/vm.sh main                       sync, (re)start C:\ahk-gordon\main.ahk detached (the real hotkeys),
 #                                         with SNAP_PICKER_LOG=C:\ahk-gordon\out\picker.jsonl (the picker's log)
+#                                         and SNAP_SPLIT_LOG=C:\ahk-gordon\out\split.jsonl (one line per layout)
 #   test/vm.sh main-stop                  stop main.ahk
 #   test/vm.sh shot <name>                desktop screenshot -> test/artifacts/<name>.png
 #   test/vm.sh pull <remote> <name>       copy a VM file -> test/artifacts/<name>
@@ -48,12 +49,13 @@ case $cmd in
         winvm gui --detach "$AHK /ErrorStdOut C:\\ahk-gordon\\test\\$s $*" ;;
   main) sync; stop_main
         # the picker logs every open / pick / close here (lib\snap-picker.ahk reads SNAP_PICKER_LOG at start)
-        winvm gui --detach "set SNAP_PICKER_LOG=C:\\ahk-gordon\\out\\picker.jsonl&& $AHK C:\\ahk-gordon\\main.ahk" ;;
+        # and the multi-window layouts one line per press (lib\snap-split.ahk reads SNAP_SPLIT_LOG at start)
+        winvm gui --detach "set SNAP_PICKER_LOG=C:\\ahk-gordon\\out\\picker.jsonl&& set SNAP_SPLIT_LOG=C:\\ahk-gordon\\out\\split.jsonl&& $AHK C:\\ahk-gordon\\main.ahk" ;;
   main-stop) stop_main ;;
   shot) mkdir -p "$ART"; winvm screenshot "$ART/$1.png" ;;
   pullout) mkdir -p "$ART/$1"
         winvm pull 'C:/ahk-gordon/out/.' "$ART/$1" >/dev/null
         winvm ssh 'Remove-Item -Force C:\ahk-gordon\out\*' >/dev/null || true ;;
   pull) mkdir -p "$ART"; winvm pull "$1" "$ART/$2" ;;
-  *)    sed -n '2,17p' "${BASH_SOURCE[0]}"; exit 2 ;;
+  *)    sed -n '2,18p' "${BASH_SOURCE[0]}"; exit 2 ;;
 esac

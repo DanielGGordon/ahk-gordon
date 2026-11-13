@@ -82,7 +82,7 @@ every entry point takes an explicit window handle, because the picker will hold 
 | --- | --- |
 | `ok` | true only when the frame equals the cell on all four edges |
 | `status` | `exact`, `approx`, `inexact`, `size-limit`, `fixed-size` or `refused` (section 5) |
-| `reason` | for `refused`: `no-window`, `shell`, `hidden`, `child`, `cloaked`, `no-frame`, `no-activate`, `busy`, `access-denied`, `failed:<Win32 error>` |
+| `reason` | for `refused`: `no-window`, `picker` (the picker's own panel, section 7), `shell`, `hidden`, `child`, `cloaked`, `no-frame`, `no-activate`, `busy`, `access-denied`, `failed:<Win32 error>` |
 | `hwnd` | the window |
 | `cell`, `frame` | wanted and achieved frame, `{l, t, r, b}`. `frame` is the visible frame: the DWM frame, except for a bitmap-shrunk window, where it is the part Windows really paints (section 5, fix round 3) |
 | `err` | `{l, t, r, b}`, pixels by which the frame sticks out past the cell on that side (negative = falls short) |
@@ -116,7 +116,7 @@ each sleeps `A_WinDelay` (100 ms by default). Everything is `DllCall`. `#DllLoad
 top of the library.
 
 **Step 0 (fix round 2).** If Alt is down (`GetAsyncKeyState(VK_MENU)`), send one Ctrl key event pair
-with `keybd_event` before anything else (`Snap.MaskAlt`); section 9 says why.
+with one `SendInput` call before anything else (`Snap.MaskAlt`); section 9 says why.
 
 The whole function body runs under `Critical "On"` (previous setting restored on exit), so a second
 hotkey, the deferred re-check and the un-snap hook wait until the current snap is finished.
@@ -166,8 +166,15 @@ sixths' column edges). Measured on an odd work area of 1219 x 711: edges `61, 67
 **Step 8. Leave minimized, maximized and arranged, in one call.** Only when one of the three is set.
 
 1. Guess the insets: minimized `0/0/0/0` (insets read from a minimized window are wrong); maximized
-   the measured insets with `t := 0` (maximized windows report `8/8/8/8`, restored ones always have
-   top 0); arranged the measured insets (they are the floating insets, so this call lands exactly).
+   `d/0/d/d` with `d` = the smallest of the measured left, right and bottom insets less one border width
+   (`_BorderPx`, 1 px at 100%, 2 px at 150%); arranged the measured insets (they are the floating
+   insets, so this call lands exactly). Why `d` (fix round 1 of section 19): a maximized window draws no
+   border, so its frame is the work area and its insets are one border wider than once it is restored;
+   restored windows always have top 0. Measured at 150% (`test/insetprobe.ahk`): every test app 11/11/11/11
+   maximized and 9/0/9/9 restored, Notepad 11/11/11/9 and 7/0/7/7. Before, the guess was the measured
+   insets with `t := 0`, so every maximized window came out one border too large and step 9 had to move
+   it again, which for a heavy app is a second relayout (Windows Terminal: up to 80 ms). A wrong guess
+   still only costs that corrective move.
 2. Unless `Snap.Animate`: `DwmSetWindowAttribute(hwnd, 3, 1)` (`DWMWA_TRANSITIONS_FORCEDISABLED`).
 3. `GetWindowPlacement` into a 44-byte `WINDOWPLACEMENT` (length 44 at offset 0). Set `flags`
    (offset 4) to 0, `showCmd` (offset 8) to `1` (`SW_SHOWNORMAL`) for a minimized window and `4`
@@ -196,7 +203,10 @@ as the call returns in both cases; only the picture lags.
    and everywhere below is the visible frame (`_ReadFrame`): the DWM frame, except for a bitmap-shrunk
    window, where it is the painted frame of section 5 (fix round 3).
 2. `want`: for a `sizable` window, the cell grown by `ins`. Otherwise the current size at the anchor
-   position (section 5), with `SWP_NOSIZE`.
+   position (section 5), with `SWP_NOSIZE`. (Fix round 1 of section 19) When `Snap.Prestage` saw this
+   window refuse a smaller size on a plain move moments ago (at least 8 px over what it was asked for,
+   within the last second, and still that size), `want` is that kept size at the anchor position at once, instead of the cell followed by a
+   second move back inside the work area.
 3. If the rect already equals `want`, stop (this is the normal outcome after step 8 for an arranged
    window).
 4. `SetWindowPos(hwnd, 0, want.l, want.t, want.w, want.h, 0x0214)`
@@ -405,6 +415,13 @@ Eligibility, checked in this order; the first hit returns `refused` with that re
 | `cloaked` | `DwmGetWindowAttribute(hwnd, 14)` is non-zero (other virtual desktop, suspended Store app) |
 | `no-frame` | neither `WS_THICKFRAME` (0x40000) nor a full `WS_CAPTION` (`style & 0xC00000 = 0xC00000`) |
 
+Two more rows apply to every caller: `picker` (the window is in `Snap.Exclude`, a map of this script's
+own windows that are never a target; the picker registers its panel there) is checked right after
+`no-window`. `Snap.Eligibility(hwnd, true)` adds what Alt+Tab leaves out, for the multi-window layouts
+of section 19: `tool-window` (`WS_EX_TOOLWINDOW` without `WS_EX_APPWINDOW`), `owned` (an owner window
+without `WS_EX_APPWINDOW`: a dialog or palette), `minimized`, `off-screen` (on no monitor). The picker and
+the single-window snap use the base rule; there is one rule, in one function.
+
 Checked against every top-level window of the VM (206 windows, 25 test kinds): the desktop
 (`Progman`), the taskbar, the Start menu (`Windows.UI.Core.CoreWindow`, style `0x94000000`) and Task
 View (`XamlExplorerHostIslandWindow`) are all refused, by `shell` or `no-frame`; every real app window
@@ -563,7 +580,7 @@ tips) after a Ctrl+Win+Alt hotkey when Alt was released first. What was measured
   down and Alt up did not stop the badges; a Ctrl key event pair (`LCtrl` up then down while Ctrl is
   held) did, and it also cleared the state.
 
-So step 0 of section 4 sends, while Alt is held, one Ctrl key event pair with `keybd_event`: if a Ctrl
+So step 0 of section 4 sends, while Alt is held, one Ctrl key event pair (first built with `keybd_event`): if a Ctrl
 is held, its up and then its down, so it ends held exactly as the user holds it; otherwise a down then
 up. `keybd_event` rather than `Send`, because AutoHotkey's `Send` adjusts what it sends by its own
 modifier and hook state. Measured after the change: 0 badges in all 6 orders, also starting from the bad
@@ -574,6 +591,14 @@ badges, and the bad state left behind. AutoHotkey has its own mask for Alt and W
 (`A_MenuMaskKey`, `vk11sc01D` in v2.0.30), but `hook.cpp` skips Alt while Ctrl is held ("No need to
 mask if Ctrl is down"), and v2.0.30 sends it as the generic `VK_CONTROL`. It lives in `Snap.ToCell`,
 so hand-written hotkeys get it as well; a snap called while Alt is up sends nothing.
+
+Fix round 1 of section 19: the pair now goes out in one `SendInput` call (the same events), and a
+multi-window layout sends it once per press instead of once per window (`Snap._maskOff`). With two
+`keybd_event` calls and six windows a layout sent six Ctrl up / Ctrl down pairs; the layout key pressed
+again while they went out once landed between an up and its down (the VM busy laying out six apps), so
+Ctrl looked released, `main.ahk` let the key through and Windows took Win+Alt+6 for "the sixth taskbar
+button's jump list" (Notepad's, on the VM). Events of one `SendInput` call are never interleaved with
+other input.
 
 **The race the Ctrl pair can lose (fix round 3).** The round-3 verifier saw the badges once more, on the
 first hotkey after the test windows were reopened and `main.ahk` restarted at 1360 x 768. Reproduced on an
@@ -624,6 +649,8 @@ ahk-gordon/
                         MonitorInfo, Placement get/set, DWM get/set, QPC, InPhysicalPixels(fn). Reusable.
     snap.ahk            #Include win32.ahk; class Snap (settings, ToCell, tracking, hook, re-check) and
                         the global Snap* wrappers and SnapBindHotkeys
+    snap-picker.ahk     the layout picker (picker-design.md)
+    snap-split.ahk      the multi-window layouts, class SnapSplit and SnapSplit* (section 19)
   test/
     README.md           how to run everything (exists; extend)
     vm.sh               host helper: sync, run, screenshot (exists). Add: sync main.ahk, hotkeys.ahk and
@@ -635,6 +662,7 @@ ahk-gordon/
     stall.ahk           resident test window whose thread stops answering for 9 s
     snap-test.ahk       the harness: runs numbered scenarios against lib\snap.ahk (section 11)
     snap-keys.ahk       presses the real hotkeys at a running main.ahk and times them from outside
+    split-keys.ahk      the multi-window layouts through the real Ctrl+Win+Alt+1..6 (section 19)
     keytip.ahk          (fix round 2) Notepad's key tips after a hotkey, every modifier release order
     virtprobe.ahk       (fix round 2) a window's pixels against its DWM frame; holemap.py maps its output
     run-all.sh          host side: every display, every scenario, artifacts; exit 1 on any failure
@@ -788,6 +816,8 @@ every script.
 Cycling sizes on repeated presses, an undo to the pre-snap rectangle, moving a window to the next
 monitor, resizing neighbours, re-snapping after a display change, per-app rules. The API leaves room for
 all of them (`monitor` argument, the tracked-window map).
+
+Multi-window layouts (one key fills the screen with the last few windows) now exist too: section 19.
 
 The on-screen grid picker that was listed here now exists: **Ctrl+Win+Alt+Space** opens the layout picker,
 `lib/snap-picker.ahk`, specified in [`picker-design.md`](picker-design.md). It adds three things to this
@@ -961,3 +991,190 @@ exclusive desktop, cause measured, not fixed (section 9, "The race the Ctrl pair
 | Control with the model off (35c) | D3: 5,410 and 3,236 gap pixels; D2: 2,993 and 2,962 (sixths, thirds) |
 | The verifier's pixels on screen, real screenshots | x = 0 and 1919, y = 509 and 1019, x = 638 to 640 at D3, the matching places at D2: each is now the window's own tinted border pixel (`B52FB5` over magenta, `2FB52F` over green), never backdrop (`test/artifacts/fix-round-3/after-fix-zoom.png`) |
 | Everything else | all earlier scenarios pass at every display; 2,716 snaps through the harness, median 7.6 ms, worst call 209.7 ms (Calculator to the right half at D4, scenario 4; the library's own `ms` for it was 6.7, the rest went in the call's bookkeeping after the frame was final); hotkey to final frame from a second process, 252 presses at D1 and D4, worst 54.2 ms; `keytip.ahk` 0 key tips in all 6 orders at D1 and D4 |
+
+## 19. Multi-window layouts
+
+Added 2026-11-13 on Dan's request: "Layouts are predefined setups (for just a single monitor). One layout -
+25% vert, 50% vert, 25% vert. There should be a shortcut that would allow me to just say, 'Take my last
+three active windows and put them in this layout'. 1/3 vert, 1/3 vert, 1/3 vert. Top half and bottom half.
+50/50 vert split. 4x way split. 6x way split. Shortcuts for each of these."
+
+**Names.** Dan calls them layouts. In this library a layout is already one window's position
+(`Snap.Layout`, `Snap.Layouts`, `SnapLayout`), so the multi-window kind is a **split** in the code:
+`lib/snap-split.ahk`, class `SnapSplit`, the table `SnapSplit.SplitRows`, the helpers `SnapSplit<Name>()`.
+The README calls them layouts. No existing name changed.
+
+| Key (Ctrl+Win+Alt +) | Split | Places, in fill order (rows of `Snap.Layouts`) | Helper |
+| --- | --- | --- | --- |
+| 1 | `TopBottom` | TopHalf, BottomHalf | `SnapSplitTopBottom` |
+| 2 | `LeftRight` | LeftHalf, RightHalf | `SnapSplitLeftRight` |
+| 3 | `ThreeColumns` | LeftThird, CenterThird, RightThird | `SnapSplitThreeColumns` |
+| 4 | `FourWay` | TopLeftQuarter, TopRightQuarter, BottomLeftQuarter, BottomRightQuarter | `SnapSplitFourWay` |
+| 5 | `WideCenter` | CenterHalf, LeftFourth, RightFourth (25 / 50 / 25, the middle first) | `SnapSplitWideCenter` |
+| 6 | `SixWay` | the six sixths, top row left to right, then the bottom row | `SnapSplitSixWay` |
+
+The digit is the number of windows; 5 is the one with the 50% in the middle (the suggested keys, kept).
+Measured on the VM with `main.ahk` stopped: Ctrl+Win+Alt+1 to 6 do nothing in Windows 11 (no app starts,
+no jump list, the focus stays), with Notepad or the taskbar focused. A place is a name of `Snap.Layouts`
+or a cell `[cols, rows, col, row, colSpan, rowSpan]`, so a seventh split is one more row (plus a key and a
+one-line helper).
+
+### What a press does (`SnapSplit.Apply(name)`)
+
+1. **The active window**: `GetForegroundWindow`, passed through `Snap.Resolve` (with the picker's panel
+   open, that is the panel's target, and the panel closes as it does for a snap key, section 13). It counts
+   as the window the user is in unless it is none, the desktop or the taskbar, hidden, a child, cloaked or a
+   panel of this script (`_IsActive`); a frameless or no-activate window counts although no split takes it
+   (fix round 1: before, only a window that passed the snap rule counted, so a frameless active window
+   moved the target to the mouse pointer's monitor and was left out of the stacking).
+2. **The monitor**: the active window's; the mouse pointer's when no window is active (the desktop).
+3. **The windows**: `Recent(n + 4)`, the most recent windows for which `Snap.Eligibility(hwnd, true)` is
+   empty (section 7: what Alt+Tab shows; minimized, tool, owned windows and the picker panel skipped) and
+   `IsHungAppWindow` is false, most recent first (see *Recency* below). The first `n` are the chosen ones,
+   the rest a reserve for a window that is refused in step 6. A window the previous press of the same key
+   could not move is left out, so the same set is recognised in step 4; one refused as `busy` only while
+   it still does not answer a 30 ms probe (verify round 2: it stayed out after it answered again, even as
+   the active window). `SnapSplit.AnyMonitor` (default
+   true) takes windows from any monitor and moves them all to the target monitor; false takes only
+   windows already on it.
+4. **The second press**: when the same split's previous press placed the same set of windows and every one
+   of them still shows the frame that press left it with, every window moves on by one place, the last
+   one to the first (for 25 / 50 / 25: middle to left, left to right, right to middle). Otherwise the
+   recency order again. With fewer windows than places, they rotate through the filled places.
+5. **In parallel first** (`Snap.Prestage`, fix round 1): a window answers a move only after it has laid
+   itself out at the new size, so placing six windows one after the other costs the sum of six apps'
+   layout times (six maximized windows at 150%: up to 501 ms, the round-1 defect). Prestage sends every
+   chosen window the move `ToCell` would make first without waiting for it (`WPF_ASYNCWINDOWPLACEMENT` for a
+   maximized or arranged window, `SWP_ASYNCWINDOWPOS` otherwise), so the apps lay themselves out side by
+   side, and waits until each has carried its move out (no longer maximized and somewhere else; at most
+   250 ms in all). A second round goes to the windows not yet on their cells (their insets change when
+   they leave maximized). A window that came out larger than it was asked to be kept its own minimum
+   size: the second round sends it where the anchor rule of section 5 puts it at that size (asking again
+   for less would change nothing, and an unchanged window gives no sign that it is done), and `ToCell` is
+   told of it when the refusal is clear (8 px or more; a window that has just left maximized can be a few
+   pixels off for a moment: VS Code was 4 px, and the first version, which took that as a minimum, left
+   VS Code 4 px too large). Windows that do not answer `WM_NULL` within 30 ms (hung or busy), minimized
+   and fixed-size windows are left to `ToCell`: a move sent ahead to a hung window would be carried out
+   whenever it answers again, after everything else. Prestage decides nothing and reports nothing.
+6. **Placement**: each window through `Snap.ToCell` with the target monitor's number, in place order, so
+   each one is exactly what a single snap gives (status, minimum sizes, maximized windows restored without
+   activation, the deferred re-check, square corners, un-snap on drag); after step 5 it usually finds the
+   window on its cell and moves nothing. A window `ToCell` refuses (`busy`, `access-denied`: an elevated
+   window while `main.ahk` runs without UI Access) gives its place to the next window, from the reserve of
+   step 3 (fix round 1: before, its place stayed empty, and since the refused window was taken again on
+   every press, the second press never rotated). The Alt mask of section 9 goes out once, at the start of
+   the press, not once per window (fix round 1; section 9 says what six of them did).
+7. **Stacking** (`_Raise`): the wanted top-down order is the active window, then the placed windows most
+   recent first. When the stacking over the work area already starts that way (the usual case), nothing
+   is touched; otherwise each goes to the top of the normal band with topmost-then-not-topmost, the least
+   recent first, so the active one ends on top. Always-on-top windows stay above. Making a window not
+   topmost also clears always-on-top on its owners and on the windows it owns, so `_ToTop` gives it back
+   to those that had it (fix round 1: an always-on-top palette owned by a placed window lost it for
+   good). When the active window is hung or was refused, nothing is raised: moving it would wait for it,
+   and raising the others alone would cover the window the user is in. Measured:
+   `SetWindowPos(h, <window above>)` from `main.ahk` returned success and left a window that had to move up
+   where it was (a test raised a decoy over the taken windows; the first version kept it on top of one of
+   them).
+8. **Focus**: nothing is activated. Minimized windows are never taken, so step 8 of section 4 never
+   restores-and-activates one here.
+9. **Report**: `SnapSplit.Last` and the return value `{name, status, rotated, active, monitor, hwnds (by
+   place), results (each window's snap result), refused ([{hwnd, reason}]), ms, stage}`; one JSON line in
+   `SnapSplit.LogFile` (environment variable `SNAP_SPLIT_LOG` at start; `test/vm.sh main` sets it), with
+   `stage` = Prestage's rounds (`6 sent, 35 ms; 1 sent, 58 ms`); a tooltip when the whole press took
+   400 ms or more. `ms` runs to the end of the last `ToCell`, whose responsiveness check (`WM_NULL`, up
+   to 200 ms) waits for apps still busy laying themselves out, so it is longer than the time to the last
+   window in place (six maximized windows at 150%: 130 to 265 ms here, 42 to 242 ms on screen).
+10. **Held key**: a key's auto-repeat is ignored until the key is released. The release comes from a
+    key-up hotkey (`~*<key> up`, passed on unchanged) that `SnapSplitBind` adds beside each layout key;
+    the layout key itself runs Critical to the end of its thread and is buffered (`"B"`). Measured with a
+    probe script: with Critical turned off before the thread ended, a release and a new press that came
+    in during a 200 ms press ran as: the release at once, the new press dropped (its hotkey's thread was
+    still running). The first version polled `GetKeyState(key, "P")` on a 20 ms timer, which cannot run
+    while a layout holds Critical, so a real second press during a slow layout counted as auto-repeat. A
+    key whose release was never seen counts as released after 1.5 s without a press. `split-keys.ahk held`
+    tests both with synthetic keys; a real keyboard was not tried.
+
+### Recency: what was tried, what is used, what it gets wrong
+
+The first build kept an activation history from `EVENT_SYSTEM_FOREGROUND` and fell back on the stacking
+order. On the VM it took the wrong windows: of 7 activations a test made with `WinActivate`, 3 raised no
+event at all, in `main.ahk` and in a separate logging process alike, although each window became the
+foreground window and came to the top (logged side by side; Windows Terminal, the console, VS Code and
+Notepad were among the missed ones; earlier the same in 2 of 6 layouts of a full run). The history then put
+a window you had left earlier ahead of the one you were in before. The stacking order had every case right,
+so it is the source for every ordinary window.
+
+Always-on-top windows have a stacking order of their own, above all others, so the stacking order cannot
+say when one was used. The round-1 build put them after every other window; the verifier activated
+Explorer, an always-on-top window, then Notepad, pressed Ctrl+Win+Alt+2, and got Notepad and Explorer, with
+the always-on-top window, the one used just before Notepad, left floating over both halves. Fix round 1:
+`SnapSplit.Init` registers a shell hook (`RegisterShellHookWindow`: `HSHELL_WINDOWACTIVATED` and
+`HSHELL_RUDEAPPACTIVATED`, what the taskbar follows) and `EVENT_SYSTEM_FOREGROUND`, and numbers every
+activation either reports. Measured with `test/fgprobe.ahk` over the verifier's sequence and ten more
+`WinActivate` activations: the shell hook reported all of them, `EVENT_SYSTEM_FOREGROUND` missed Notepad
+twice; together they miss less than either. When an always-on-top window is activated, the ordinary window
+on top of the stacking at that moment is remembered as its anchor. `Recent` puts it just before its anchor
+(every ordinary window above the anchor now was activated after it); if the anchor was activated again
+since, before the first ordinary window not activated since it; one never seen active (activated before
+`main.ahk` started) after every ordinary window, as before.
+
+What this gets wrong: a window that comes to the top without being activated (a program that raises its
+window in the background, a window another program raised) counts as more recent than the window you were
+in before it; `split-keys.ahk zorder` shows exactly that, on purpose. An always-on-top window whose
+activation neither hook reported, or one activated before `main.ahk` started, counts after every ordinary
+window. Clicking a window, Alt+Tab and the taskbar all activate, and activating raises, so ordinary use
+gives the right order.
+
+### Measured
+
+Timing from the key-down event to the last DWM frame change of any window (the verifier's method of round
+1: `lv.ahk speed`, a separate process polling every window's frame; within about 16 ms). Median / worst ms,
+10 presses each unless noted; every window activated again in a new order before each press. Fix round 1,
+on the final code at 1280x800 100% and 1920x1080 150% (`test/artifacts/fix-round-1/speed100`, `speed150b`;
+VM busy only with this):
+
+| Layout | 1280x800 100% | 1920x1080 150% | second press, 100% / 150% |
+| --- | --- | --- | --- |
+| 1 top / bottom | 13 / 16 | 17 / 25 | 12 / 32, 12 / 19 |
+| 2 left / right | 17 / 23 | 19 / 35 | 12 / 19, 17 / 20 |
+| 3 three columns | 17 / 40 | 24 / 37 | 17 / 30, 16 / 21 |
+| 4 four-way | 18 / 23 | 24 / 53 | 11 / 20, 12 / 59 |
+| 5 25 / 50 / 25 | 22 / 31 | 20 / 61 | 21 / 26, 21 / 25 |
+| 5 with VS Code, Terminal, Notepad | 29 / 113 | 51 / 71 | 20 / 54, 44 / 150 |
+| 6 six-way | 26 / 48 | 32 / 113 | 21 / 67, 16 / 32 |
+| 4 from four maximized (5 presses) | 39 / 41 | 28 / 80 | |
+| 6 from six maximized, all fit | 46 / 79 | 60 / 97 | |
+| 6 from six maximized, Terminal and Edge too wide (10 + 30 presses) | 75 / 100, 75 / 178 | 98 / 133, 94 / 207 | |
+
+At 1920x1080 125% (`speed125`): key 5 23 / 48, key 6 35 / 64, six maximized 61 / 92, six maximized with
+Terminal and Edge 81 / 113 (30 presses); 420 placements, all exact or anchored. (Round-1 verifier: 55 / 85,
+105 / 140 and 205 / 273.)
+
+Before the fix (round-1 verifier, same method): six maximized with Terminal and Edge at 150% 272 / 501 ms
+over 65 presses, at 100% 202 / 289; this build's baseline before the change, 256 / 372 (15 presses). What
+made the difference: the parallel first moves (step 5) and the restored-inset guess of section 4 step 8,
+which together leave `ToCell` nothing to move (`moves: 0` in the log); the restored-inset guess alone cut
+the six-maximized median at 150% from 186 to 90 ms. All 780 window placements of each timing set ended
+exactly on their cells or, for a window held by its own minimum, anchored as section 5 says (checked from
+the final frames the timing tool recorded).
+
+The slowest remaining case is Windows Terminal leaving maximized into a right-hand column at 150%: its first
+move puts it at its minimum width (696 px for a 640 px cell) from the cell's left edge, off the right of the
+screen, and it is pulled back into the work area only by the second round, when Terminal has finished laying
+itself out (up to 200 ms after the press). Terminal's minimum is not known before it has refused once.
+`SnapSplit.Apply`'s own `ms` (to the end of the last `ToCell`) is longer than the time on screen, because
+`ToCell`'s responsiveness check waits for apps still busy laying themselves out: 130 to 265 ms for six
+maximized windows at 150%.
+
+Every part of `split-keys.ahk all` passed at 1280x800 100% and 1920x1080 150% on the final code, with
+zero desktop pixels in the two-backdrop count (`test/artifacts/fix-round-1/split-keys-*-final.jsonl`); the
+seams are the windows' own border pixels (`seamsheet.py` sheets in `fix-round-1/sheets*`). `keytip.ahk`:
+no access-key badges in any of the 6 orders at either display. `snap-test.ahk` passed at D4 and D1 after
+the change to step 8 (scenario 20 once failed on a file-sharing error in the harness's registry read and
+passed when run again), and so did `snap-keys.ahk`, `picker-test.ahk` and `picker-keys.ahk` at D1.
+
+Not covered: a real keyboard (the held-key guard is tested with synthetic keys); more than one monitor (a
+window coming from a monitor with another scale gets `WM_DPICHANGED` after the move and may resize itself;
+the library's re-check after 100 ms puts it back, measured for single snaps only); a non-elevated
+`main.ahk` with elevated windows (everything on the VM runs elevated; the refusal path is tested with a hung
+window instead); the shell-hook recency with real mouse clicks and Alt+Tab (tested with `WinActivate`).

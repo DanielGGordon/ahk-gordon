@@ -2,7 +2,8 @@
 #SingleInstance Off
 ; stall.ahk -- a test window whose thread stops answering messages for 9 s, one second after it
 ; registers itself as kind "stall". C:\ahk-gordon\run\stall.started holds the QPC time (ms) at which
-; the stall began. Started by snap-test.ahk scenario 19; exits by itself after the stall.
+; the stall began. Started by snap-test.ahk scenario 19 and split-keys.ahk part refused; exits by itself
+; after the stall (argument linger=ms: that much later).
 PROBE_DPI_CONTEXT := 0
 #Include lib\winprobe.ahk
 DirCreate("C:\ahk-gordon\run")
@@ -17,4 +18,7 @@ Sleep(1000)
 FileAppend(QPC() "`n", "C:\ahk-gordon\run\stall.started")
 DllCall("kernel32\Sleep", "uint", 9000)          ; blocks the thread: no message is processed
 Sleep(500)
+for a in A_Args                                    ; linger=ms: stay open (answering) that long after the stall
+    if SubStr(a, 1, 7) = "linger="
+        Sleep(Integer(SubStr(a, 8)))
 ExitApp(0)
