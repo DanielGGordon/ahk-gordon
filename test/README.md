@@ -12,6 +12,7 @@ test/run-all.sh D1 D2                             # chosen displays only
 TIMEOUT=900 test/vm.sh run snap-test.ahk 8 display=D1      # one scenario (ids: docs/design.md section 11)
 TIMEOUT=900 test/vm.sh run snap-test.ahk all display=D1    # every scenario planned for the current display
 test/vm.sh main && test/vm.sh run snap-keys.ahk explorer   # the real hotkeys, timed from another process
+test/vm.sh main && TIMEOUT=600 test/vm.sh run split-keys.ahk all tag=D1   # the multi-window layouts (Ctrl+Win+Alt+1..6)
 ```
 
 Displays: D1 1280x800 at 100% (work area 1280x752), D2 1360x768 (1360x720), D3 1920x1080 at 125%,
@@ -114,6 +115,7 @@ takes a desktop screenshot into `test/artifacts/` (git-ignored).
 | `proto.ahk time\|screen\|force\|appbar\|odd\|hook\|elig\|virt\|resident\|fire [kind...]` | Design-stage prototype of the snap algorithm in [`docs/design.md`](../docs/design.md) (DllCall only, no `WinMove`) and the experiments that settled its open points: elapsed time per snap, when the pixels are on the cell, forced sizes, docked app bars and odd work areas, the move/size hook, the eligibility rule, DPI-virtualized windows, the 25 default hotkeys. Results: `docs/research/data/*-proto-*.jsonl` and section 14 of the design. Not the library. |
 | `lib/winprobe.ahk` | Shared helpers: `RectOf`, `FrameOf`, `InsetsOf`, `MoveFrame`, `WaitSettled`, `EnsureRestored`, `ScreenGrab`, `SaveScreenPng`, the backdrop, JSON output. |
 | `gapcheck.py magenta.png [green.png] --work L,T,W,H --grid CxR [--frames x.jsonl] [--mark out.png]` | Host side (Python + Pillow): counts gap and corner pixels in screenshots; exit code 1 when a gap pixel exists. |
+| `seamsheet.py <dir> <tag> <workW> <workH> <outdir>` | Host side (Python + Pillow): for each `<tag>-split-<case>.png` of `split-keys.ahk`, a contact sheet of 16 x 16 px crops around every seam and work-area edge of the layout (at 1/4, 1/2, 3/4 of its length), enlarged 10x, pure desktop pixels outlined in yellow. `test/seamsheet.py test/artifacts/run-<stamp>/D1 D1 1280 752 test/artifacts/seams`. |
 | `snap-test.ahk <ids> [display=Dn]` | The library's test harness (above). |
 | `snap-keys.ahk <kind>...` | Presses the 28 default hotkeys at a running `main.ahk` (`test/vm.sh main`) and times frame-on-cell from this separate process. |
 | `keytip.ahk [orders...]` | Fix round 2: Ctrl+Win+Alt+Left at a running `main.ahk` as separate key events in every modifier release order; fails if Notepad's toolbar band changes (its access-key badges) 600 ms later, or if Left then Right under one held Ctrl+Win+Alt do not both snap, or if a bare Ctrl+Win+Alt press (no key, Alt released first) shows them afterwards. |
@@ -125,12 +127,15 @@ takes a desktop screenshot into `test/artifacts/` (git-ignored).
 | `keytip-race.ahk <delayMs>` | Fix round 3: stand-in for `main.ahk` whose Ctrl+Win+Alt+Left / Right wait `delayMs` before calling the library; with `keytip-first.ahk` it shows that the key tips appear exactly when the library's Ctrl pair comes after the sender's Alt release (design section 9). |
 | `picker-test.ahk model\|pixels [tag=Dn]\|checkA\|gone\|show=<what> [theme=dark] [backdrop]\|stop` | The layout picker in-process (includes `lib\snap-picker.ahk`). `model`: P1 to P3 of `docs/picker-design.md` (tile order, every layout reachable once, two rows added at run time, the geometry against the design's table at 96 to 192 DPI). `pixels`: opens the panel on regedit and compares every screen and item state (idle, hover, pressed, keyboard focus, Back), light and dark, pixel for pixel with the picture `lib/pickgeo.ahk` paints, and checks the footer text; the other palette as a control must fail; `auto` follows `AppsUseLightTheme` (put back afterwards). Screenshots `C:\ahk-gordon\out\<tag>-pick-<theme>-<state>.png` (plus `-EXPECTED.png` on a mismatch). `gone`: the target closes before the pick. `gdi` (P28): the script's GDI object count does not grow over 40 DPI changes (a font is deleted only after the DC's own font is selected back), with a control that five undeleted fonts raise it by 5. `pixels` also checks P26: every text of the header (title, target title, Back) stands on one baseline row, measured from the screen. `show=`: keeps the panel on the screen in a state, for screenshots (list of states in the header). |
 | `picker-keys.ahk <parts> [kind...]` | The picker through a running `main.ahk` (`test/vm.sh main`), from another process: the real Ctrl+Win+Alt+Space (separate key events, Alt released 90 ms later, as a keyboard does), real clicks and keys. Parts: `pixels`, `tiles` (13 one-click tiles: the thumbnail's solid block read off the screen while hovered, the click, the frame exactly on the cell the block depicts, click to frame time), `grids` (15 two-click picks, Back by button and Backspace, double-click), `keys` (the arrow/Tab/Home/End/Enter/Space/Backspace/Esc sequences and all 28 layouts by keyboard), `close`, `hover`, `redirect` (a snap key with the panel open; Notepad's key tips), `refuse`, `states` (maximized, minimized then restored, Win+Left-arranged target), `timing` (30 openings: key to complete panel on screen), `focus` (P27: the closed panel never keeps the keyboard focus: Win then Esc with the panel open gives the focus back to the target, as the control without the panel does; with every test window minimized after an Esc or an "away" close the panel is not the active window and the picker key opens nothing); `all` (everything but `held`). Reads the picker's log (`SNAP_PICKER_LOG`). |
+| `split-keys.ahk <parts> [tag=Dn] [keys=1,2,...]` | The multi-window layouts (`lib\snap-split.ahk`, design section 19) through a running `main.ahk` (`test/vm.sh main`), from another process: the real Ctrl+Win+Alt+1..6 as a keyboard presses them. Parts: `layouts` (each key with its own app mix: decoys activated first, then the chosen windows in a known order; exactly those windows taken, each frame exactly on its place, nothing else moved, focus kept, the taken windows above the rest, nothing new on the screen, the two-backdrop gap count and screenshots; then the same key again, every window on by one place, and a third time for 25 / 50 / 25), `minimized`, `maximized`, `maxall` (six maximized windows: the slow case), `fewer` (three windows, the six-way key), `none` (everything minimized: no move, a tooltip), `picker` (the key with the picker panel open), `ontop` (an always-on-top window `main.ahk` never saw activated is not taken), `ontoprecent` (fix round 1: an always-on-top window used just before the active window is taken second, used before the last two third; the same key again rotates), `refused` (fix round 1: the active window stops answering, `stall.ahk`: it is refused, the next two recent windows fill both places, the focus stays on it; the same key again rotates the two; the hung window is never moved, checked again after it answers; answering and active, the same key takes it in the first place), `held` (fix round 1: three auto-repeat key-downs are one layout; a release and a new press while six maximized windows are being placed are a second, rotating press), `ownedtop` (fix round 1: an always-on-top palette owned by a window the press has to raise is still always on top afterwards), `frameless` (fix round 1: a frameless active window keeps the focus and stays above the placed windows when they are raised over the backdrop), `zorder` (`main.ahk` restarted, a window raised over the active one without activation is taken second); `all`. Time = key-down event to the last window's DWM frame on its final rectangle. Screenshots `C:\ahk-gordon\out\<tag>-split-<case>.png` and `-green.png`. Reads `main.ahk`'s layout log (`SNAP_SPLIT_LOG`). |
 | `lib/pickgeo.ahk` | The picker's geometry, order, labels, key hints and palette written out again from `docs/picker-design.md`, and a painter of the expected panel for the pixel comparisons. Shares no code with `lib\snap-picker.ahk`. |
 | `showprobe.ahk`, `dwmfloor.ahk` | Diagnostics of this VM's compositor: how long a pre-drawn popup takes to reach the screen after ShowWindow, an uncloak or a move from off the screen (`showprobe`); how long a repaint of a visible window takes to be seen by a screen grab (`dwmfloor`). |
 | `run-all.sh` | Host side: every display, every scenario, artifacts, exit code. |
 | `appbar.ahk left 61 top 41`, `off` | Resident docked bars that shift and shrink the work area (display D5, scenario 24). |
 | `late.ahk` | Test window that widens itself by 10 px 60 ms after its first resize (scenario 20). |
-| `stall.ahk` | Test window whose thread stops answering for 9 s (scenario 19). |
+| `stall.ahk [linger=ms]` | Test window whose thread stops answering for 9 s (scenario 19, `split-keys.ahk refused`); `linger=` keeps it open, answering, that long afterwards. |
+| `insetprobe.ahk [kind,...]` | Every registered sizable test app maximized, then restored onto a cell with its maximized insets (step 8): its maximized insets, its restored ones and how far its maximized frame overhangs the work area, one JSON line each (design section 4 step 8, fix round 1 of section 19). |
+| `fgprobe.ahk` | Resident: logs every `EVENT_SYSTEM_FOREGROUND` and every shell-hook activation (`HSHELL_WINDOWACTIVATED`, `HSHELL_RUDEAPPACTIVATED`) to `C:\ahk-gordon\out\fgprobe.jsonl`, to see which activations a script is told of (design section 19, *Recency*). Stop it by its pid. |
 | `stopmain.ahk` | Ends a running `main.ahk` the normal way (`test/vm.sh main-stop`). |
 | `vm.sh` | Host side: sync (also `main.ahk`, `hotkeys.ahk`, `lib\` to `C:\ahk-gordon`), run, bg, `main`, `main-stop`, screenshot, `pullout`. |
 
@@ -159,6 +164,26 @@ picker's own log line `open` gives the time inside the script and the time of ea
 
 To look at the picker yourself: `test/vm.sh bg picker-test.ahk show=first [theme=dark] [backdrop]` (more
 states in the script's header), `test/vm.sh shot name`, then `test/vm.sh run picker-test.ahk stop`.
+
+## The layouts' tests
+
+`run-all.sh` runs `split-keys.ahk all` at D1 and D4 through the same `main.ahk` as the hotkey scenarios
+(its last part, `zorder`, restarts `main.ahk`). Output in `test/artifacts/run-<stamp>/<display>-split.jsonl`,
+screenshots `<display>-split-<case>.png` (over magenta) and `-green.png` beside it.
+
+Which windows a press must take, which place each one gets and the cells are written out again in the
+script (`SPLITS`, `Cell`), not taken from the library. The gap count is the two-backdrop method below with one
+more condition: the window adds nothing to the pixel (its green channel over magenta and its red and blue
+over green are 4 or less; real desktop reads 0 there, shadowed or not). The rule of step 4 alone also counts
+a translucent border pixel lying under the active window's shadow: `521452` over magenta and `145214` over
+green, 258 pixels of Explorer's top border row under Windows Terminal at D1, inside Explorer's frame. That
+count is still printed (`looseRulePixels`). A window held back by its own minimum size (Edge in a 25%
+column) overlaps its neighbour by design; that overlap is printed apart (`sizeLimitOverlapPixels`) and does
+not fail, a gap would.
+
+Not testable with synthetic keys: holding a layout key down (key repeat). AutoHotkey does not count keys
+sent by another program as physically held, so the guard that ignores key repeats lets every synthetic
+repeat through; a real keyboard was not tried.
 
 ## The gap test (how to see a one-pixel gap)
 
@@ -208,6 +233,16 @@ thousands of gap pixels; a compensated run of windows that fit their cells must 
 - Windows that were snapped by Windows itself stay "arranged" after a `WinMove` (square corners,
   different border). `EnsureRestored()` clears that; `pixelcheck.ahk arranged` measures it on purpose.
 - `Sleep` has 15 ms granularity unless `winmm\timeBeginPeriod(1)` is called (the probes do).
+- `EVENT_SYSTEM_FOREGROUND` is not raised for every activation: of 7 `WinActivate` calls from a test
+  script, 3 raised no event in any process listening (`main.ahk` and a separate logger), although each
+  window became the foreground window. Do not use a foreground hook alone to know which window was active
+  last. The shell hook (`RegisterShellHookWindow`, what the taskbar follows) reported every one of 15 in
+  `fgprobe.ahk`; the layouts use both, and only for always-on-top windows.
+- An AutoHotkey hotkey whose thread turns Critical off before it ends drops a press of the same hotkey that
+  came in meanwhile (its thread is still running), while a key-up hotkey queued with it runs at once. The
+  layout keys stay Critical to the end of their thread and are buffered (`Hotkey(..., "B")`).
+- `ToTop()` (topmost, then not topmost) also clears always-on-top on the windows the raised window owns:
+  `split-keys.ahk ownedtop` sets its palette's `+AlwaysOnTop` again after its own `ToTop`.
 - Starting a script file that is already running (a resident mode plus a second mode) opens AutoHotkey's
   "replace the running instance?" dialog and hangs `winvm gui` until its timeout. Such scripts need
   `#SingleInstance Off`.

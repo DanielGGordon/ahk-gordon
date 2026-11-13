@@ -24,6 +24,7 @@ class Snap {
     static MaskAlt := true           ; Ctrl key events while Alt is held at snap time, so its release shows no key tips
 
     static Last := ""                ; the most recent result
+    static LastPrestage := ""        ; Prestage's rounds: [{sent, ms (since its start), late (hwnds not done in time)}]
     static Trace := ""               ; an Array to collect the virtualized search's tries (tests); "" = off
     static Tracked := Map()          ; hwnd -> {frame, corner, squared, border}: windows this script snapped
 
@@ -81,9 +82,15 @@ class Snap {
     ; so that a snap key pressed while its panel is the active window snaps the picker's target instead.
     static Resolve := ""
 
+    ; hwnd -> reason: windows of this script that are never a target (the picker registers its panel as
+    ; "picker"). Eligibility returns the reason, so no feature ever picks them.
+    static Exclude := Map()
+
     ; ---------------------------------------------------------------- internal state
     static _seq := 0
     static _pending := Map()         ; hwnd -> token of the deferred re-check that may still run
+    static _maskOff := false         ; true while SnapSplit places its windows (it masks Alt once per press)
+    static _floor := Map()           ; hwnd -> {w, h, t}: frame size a window kept against a smaller request (Prestage)
     static _hookHandle := 0
     static _hookCb := 0
 
@@ -122,11 +129,17 @@ class Snap {
             , Snap.EdgeAt(work.l, W, cols, col - 1 + colSpan), Snap.EdgeAt(work.t, H, rows, row - 1 + rowSpan))
     }
 
-    ; Why a window cannot be snapped, or "" when it can (docs/design.md section 7).
-    static Eligibility(hwnd) {
+    ; Why a window cannot be snapped, or "" when it can (docs/design.md section 7). This is the one rule
+    ; every feature uses to decide which windows it may act on: the single-window snap and the picker take
+    ; the base rule; `ordinary` = true adds what Alt+Tab leaves out (the multi-window layouts of
+    ; lib\snap-split.ahk take only such windows, section 19): tool windows and owned windows (unless
+    ; WS_EX_APPWINDOW), minimized windows, and windows on no monitor.
+    static Eligibility(hwnd, ordinary := false) {
         static shellClasses := Map("Progman", 1, "WorkerW", 1, "Shell_TrayWnd", 1, "Shell_SecondaryTrayWnd", 1)
         if !Win32.IsWindow(hwnd)
             return "no-window"
+        if Snap.Exclude.Has(hwnd)                       ; this script's own panels (the picker)
+            return Snap.Exclude[hwnd]
         if hwnd = DllCall("GetDesktopWindow", "ptr") || hwnd = DllCall("GetShellWindow", "ptr")
             || shellClasses.Has(Win32.ClassName(hwnd))
             return "shell"
@@ -141,6 +154,19 @@ class Snap {
             return "cloaked"
         if !(style & 0x40000) && (style & 0xC00000) != 0xC00000
             return "no-frame"
+        if !ordinary
+            return ""
+        ex := Win32.ExStyle(hwnd)
+        if !(ex & 0x40000) {                            ; WS_EX_APPWINDOW: in Alt+Tab whatever else it is
+            if ex & 0x80                                ; WS_EX_TOOLWINDOW
+                return "tool-window"
+            if DllCall("GetWindow", "ptr", hwnd, "uint", 4, "ptr")      ; GW_OWNER: a dialog or palette of another window
+                return "owned"
+        }
+        if Win32.IsIconic(hwnd)
+            return "minimized"
+        if !DllCall("MonitorFromWindow", "ptr", hwnd, "uint", 0, "ptr")   ; MONITOR_DEFAULTTONULL: parked off every screen
+            return "off-screen"
         return ""
     }
 
@@ -172,6 +198,123 @@ class Snap {
         }
         Snap._Report(res)
         return res
+    }
+
+    ; Several windows at once (lib\snap-split.ahk, docs/design.md section 19). A window answers a move only
+    ; after it has laid itself out at the new size, so moving six windows one after the other takes the sum
+    ; of six apps' layout times. Prestage sends every window of `jobs` ([{hwnd, cols, rows, col, row, colSpan,
+    ; rowSpan}]) the move ToCell would make first, without waiting for the app (WPF_ASYNCWINDOWPLACEMENT,
+    ; SWP_ASYNCWINDOWPOS), so the apps lay themselves out side by side, and waits until each one has carried
+    ; its move out (at most waitMs in all). A second round goes to the windows not yet on their cells: a
+    ; window's invisible borders change when it leaves maximized, and a window that refused its size (its own
+    ; minimum) is sent where the anchor rule of section 5 puts it at the size it kept. Prestage decides
+    ; nothing and reports nothing: every window still goes through ToCell afterwards, which finds it on its
+    ; cell (or moves it the rest of the way) and makes and checks the result as for any snap. Minimized,
+    ; fixed-size and ineligible windows and windows that do not answer within 30 ms are left to ToCell.
+    ; Returns the number of moves sent.
+    static Prestage(jobs, monitor := 0, rounds := 2, waitMs := 250) {
+        old := Win32.EnterPhysical()
+        DllCall("winmm\timeBeginPeriod", "uint", 1)                         ; 1 ms sleeps while waiting
+        sent := 0, st := [], Snap.LastPrestage := rounds_ := []
+        try {
+            for j in jobs {
+                h := j.hwnd
+                if Snap.Eligibility(h) != "" || Win32.IsIconic(h)
+                    continue
+                ; not answering at once (hung, or busy): left to ToCell, which waits for it or refuses it. A move
+                ; sent to it now would be carried out whenever it answers again, after everything else.
+                if !DllCall("SendMessageTimeoutW", "ptr", h, "uint", 0, "ptr", 0, "ptr", 0, "uint", 2, "uint", 30, "ptr*", &reply := 0, "ptr")
+                    continue
+                m := monitor ? Win32.MonitorByNumber(monitor) : Win32.MonitorInfo(Win32.MonitorOfWindow(h))
+                style := Win32.Style(h)
+                st.Push({h: h, m: m, cell: Snap.CellRect(m.work, j.cols, j.rows, j.col, j.row, j.colSpan, j.rowSpan)
+                    , sizable: (style & 0x40000) != 0, ex: Win32.ExStyle(h), fw: 0, fh: 0, sureW: false, sureH: false, leaving: false, restore: false})
+            }
+            t0 := Win32.QPC()
+            loop rounds {
+                batch := []
+                for s in st {
+                    h := s.h, rc := Win32.Rect(h)
+                    if !rc
+                        continue
+                    if Win32.IsZoomed(h) || Win32.IsArranged(h) {
+                        wp := Snap._LeavePlacement(h, s.cell, s.m, s.sizable, false, Win32.IsZoomed(h), s.ex, &req)
+                        NumPut("uint", 4, wp, 4)                                  ; WPF_ASYNCWINDOWPLACEMENT
+                        if !Snap.Animate
+                            Win32.DwmSetInt(h, 3, 1)                              ; DWMWA_TRANSITIONS_FORCEDISABLED
+                        s.leaving := true, s.restore := true
+                        if !Win32.SetPlacement(h, wp)
+                            continue
+                    } else if s.sizable {
+                        ; the cell's size, at the place where the anchor rule puts the size the window kept in
+                        ; the round before (if it kept one): a window held by its minimum then lands there
+                        fr := Snap._ReadFrame(h, rc), ins := Win32.Insets(rc, fr)
+                        p := Snap._Anchor(s.cell, Max(s.cell.w, s.fw), Max(s.cell.h, s.fh), s.m.work)
+                        req := Win32.LTRB(p.x - ins.l, p.y - ins.t, p.x + s.cell.w + ins.r, p.y + s.cell.h + ins.b)
+                        if Win32.RectEq(rc, req)
+                            continue
+                        ; same place and it kept a larger size: asking again could change nothing, and an
+                        ; unchanged window gives no sign that it is done; ToCell sees to it
+                        if (s.fw || s.fh) && rc.l = req.l && rc.t = req.t
+                            continue
+                        if !Win32.SetPos(h, req.l, req.t, req.w, req.h, 0x4214)  ; SWP_ASYNCWINDOWPOS NOOWNERZORDER NOACTIVATE NOZORDER
+                            continue
+                        s.restore := false
+                    } else
+                        continue
+                    s.req := req, s.rc0 := rc, s.done := false
+                    batch.Push(s), sent++
+                }
+                if !batch.Length
+                    break
+                ; wait until every window has carried its move out: no longer maximized and somewhere else
+                loop {
+                    left := 0
+                    for s in batch {
+                        if s.done
+                            continue
+                        rc := Win32.Rect(s.h)
+                        if !rc || !Win32.IsZoomed(s.h) && !Win32.RectEq(rc, s.rc0) {
+                            s.done := true
+                            ; larger than asked: the app's own minimum size, or (after leaving maximized) an
+                            ; app that sets its own size once restored (VS Code took its old floating size,
+                            ; 1038x595, for a moment). The next round asks for the cell's size again where the
+                            ; anchor rule puts the larger size. ToCell is told only of a clear refusal of a
+                            ; plain move (8 px or more), never of what a window did on leaving maximized.
+                            s.fw := s.fh := 0
+                            if rc && s.sizable {
+                                fr := Snap._ReadFrame(s.h, rc)
+                                if rc.w > s.req.w
+                                    s.fw := fr.w, s.sureW := !s.restore && rc.w - s.req.w >= 8
+                                if rc.h > s.req.h
+                                    s.fh := fr.h, s.sureH := !s.restore && rc.h - s.req.h >= 8
+                            }
+                        } else
+                            left++
+                    }
+                    if !left || Win32.QPC() - t0 > waitMs
+                        break
+                    DllCall("Sleep", "uint", 1)
+                }
+                late := ""
+                for s in batch
+                    if !s.done
+                        late .= (late = "" ? "" : " ") Format("0x{:X}", s.h)
+                rounds_.Push({sent: batch.Length, ms: Round(Win32.QPC() - t0, 1), late: late})
+            }
+        } finally {
+            for s in st {
+                if s.leaving && !Snap.Animate
+                    Win32.DwmSetInt(s.h, 3, 0)
+                ; for ToCell: the size this window kept, if it still has it
+                fr := (s.sureW || s.sureH) ? Snap._ReadFrame(s.h) : ""
+                if fr && (!s.sureW || fr.w = s.fw) && (!s.sureH || fr.h = s.fh)
+                    Snap._floor[s.h] := {w: s.sureW ? s.fw : 0, h: s.sureH ? s.fh : 0, t: Win32.QPC()}
+            }
+            DllCall("winmm\timeEndPeriod", "uint", 1)
+            Win32.LeavePhysical(old)
+        }
+        return sent
     }
 
     ; Un-snap a window this script snapped: corner preference and border back to what they were.
@@ -234,29 +377,9 @@ class Snap {
         ctx := {hwnd: hwnd, cell: cell, work: work, mon: m.mon, hmon: m.hmon, sizable: sizable}
         ; step 8: leave minimized, maximized and arranged in one call
         if iconic || zoomed || arranged {
-            if iconic
-                ins := {l: 0, t: 0, r: 0, b: 0}
-            else {
-                ins := Snap._VisibleInsets(hwnd)
-                if zoomed
-                    ins.t := 0
-            }
+            wp := Snap._LeavePlacement(hwnd, cell, m, sizable, iconic, zoomed, ex)
             if !Snap.Animate
                 Win32.DwmSetInt(hwnd, 3, 1)                       ; DWMWA_TRANSITIONS_FORCEDISABLED
-            wp := Win32.GetPlacement(hwnd)
-            dx := 0, dy := 0
-            if !(ex & 0x80)                                       ; workspace coordinates unless WS_EX_TOOLWINDOW
-                dx := work.l - m.mon.l, dy := work.t - m.mon.t
-            if sizable {
-                l := cell.l - ins.l, t := cell.t - ins.t, r := cell.r + ins.r, b := cell.b + ins.b
-            } else {
-                ow := NumGet(wp, 36, "int") - NumGet(wp, 28, "int"), oh := NumGet(wp, 40, "int") - NumGet(wp, 32, "int")
-                p := Snap._Anchor(cell, ow - ins.l - ins.r, oh - ins.t - ins.b, work)
-                l := p.x - ins.l, t := p.y - ins.t, r := l + ow, b := t + oh
-            }
-            NumPut("uint", 0, wp, 4)
-            NumPut("uint", iconic ? 1 : 4, wp, 8)                 ; SW_SHOWNORMAL (activates) / SW_SHOWNOACTIVATE
-            NumPut("int", l - dx, "int", t - dy, "int", r - dx, "int", b - dy, wp, 28)
             ok := Win32.SetPlacement(hwnd, wp)
             lastErr := A_LastError
             res.moves++
@@ -274,10 +397,54 @@ class Snap {
         return ctx
     }
 
+    ; Step 8's WINDOWPLACEMENT: normal state (SW_SHOWNORMAL for a minimized window, which activates it, else
+    ; SW_SHOWNOACTIVATE) with the restore rectangle on the cell, from the insets measured now.
+    static _LeavePlacement(hwnd, cell, m, sizable, iconic, zoomed, ex, &req := "") {
+        work := m.work
+        if iconic
+            ins := {l: 0, t: 0, r: 0, b: 0}
+        else {
+            ins := Snap._VisibleInsets(hwnd)
+            if zoomed {
+                ; A maximized window draws no border, so its frame is the work area and its insets are one
+                ; border wider than they will be once it is restored (measured on every test app at 150%: 11
+                ; maximized, 9 restored; Notepad 11/11/11/9 and 7). Predicted here so that the window comes
+                ; out on its cell in this one move; a wrong guess only costs the usual corrective move of step 9.
+                d := Max(0, Min(ins.l, ins.r, ins.b) - Snap._BorderPx(Win32.WindowDpi(hwnd)))
+                ins := {l: d, t: 0, r: d, b: d}
+            }
+        }
+        wp := Win32.GetPlacement(hwnd)
+        dx := 0, dy := 0
+        if !(ex & 0x80)                                       ; workspace coordinates unless WS_EX_TOOLWINDOW
+            dx := work.l - m.mon.l, dy := work.t - m.mon.t
+        if sizable {
+            l := cell.l - ins.l, t := cell.t - ins.t, r := cell.r + ins.r, b := cell.b + ins.b
+        } else {
+            ow := NumGet(wp, 36, "int") - NumGet(wp, 28, "int"), oh := NumGet(wp, 40, "int") - NumGet(wp, 32, "int")
+            p := Snap._Anchor(cell, ow - ins.l - ins.r, oh - ins.t - ins.b, work)
+            l := p.x - ins.l, t := p.y - ins.t, r := l + ow, b := t + oh
+        }
+        NumPut("uint", 0, wp, 4)
+        NumPut("uint", iconic ? 1 : 4, wp, 8)                 ; SW_SHOWNORMAL (activates) / SW_SHOWNOACTIVATE
+        NumPut("int", l - dx, "int", t - dy, "int", r - dx, "int", b - dy, wp, 28)
+        req := Win32.LTRB(l, t, r, b)
+        return wp
+    }
+
     ; Steps 9 (measure, move, read back) and 10 (when the frame is not the cell).
     static _Fit(res, ctx) {
         hwnd := ctx.hwnd, cell := ctx.cell, work := ctx.work, sizable := ctx.sizable
         ins0 := "", lastReq := ""
+        ; a size the window kept against a smaller request moments ago (Prestage): aim at once where the
+        ; anchor rule puts it at that size, instead of asking for the cell again and then moving it back
+        fw := cell.w, fh := cell.h
+        if Snap._floor.Has(hwnd) {
+            f := Snap._floor[hwnd]
+            Snap._floor.Delete(hwnd)
+            if Win32.QPC() - f.t < 1000
+                fw := Max(fw, f.w), fh := Max(fh, f.h)
+        }
         loop 3 {
             if A_Index > 1 && Win32.QPC() - res.t0 > 250
                 break
@@ -288,9 +455,10 @@ class Snap {
             ins := Win32.Insets(rc, fr)
             if ins0 = ""
                 ins0 := ins
-            if sizable
-                want := Win32.LTRB(cell.l - ins.l, cell.t - ins.t, cell.r + ins.r, cell.b + ins.b)
-            else {
+            if sizable {
+                p := Snap._Anchor(cell, fw, fh, work)              ; = the cell's corner when fw, fh are the cell's
+                want := Win32.LTRB(p.x - ins.l, p.y - ins.t, p.x + fw + ins.r, p.y + fh + ins.b)
+            } else {
                 p := Snap._Anchor(cell, fr.w, fr.h, work)
                 want := Win32.LTRB(p.x - ins.l, p.y - ins.t, p.x - ins.l + rc.w, p.y - ins.t + rc.h)
             }
@@ -678,19 +846,31 @@ class Snap {
     ; vkE8, F24 or a repeated Alt down did not stop the key tips once Windows was in the state where they
     ; appear; this pair did).
     static _MaskMenu() {
-        if !Snap.MaskAlt || DllCall("GetAsyncKeyState", "int", 0x12, "short") >= 0      ; VK_MENU
+        if !Snap.MaskAlt || Snap._maskOff || DllCall("GetAsyncKeyState", "int", 0x12, "short") >= 0      ; VK_MENU
             return
         for side in [[0xA2, 0], [0xA3, 1]] {                                          ; VK_LCONTROL, VK_RCONTROL (extended)
             if DllCall("GetAsyncKeyState", "int", side[1], "short") < 0 {
-                Snap._Key(side[1], side[2], true), Snap._Key(side[1], side[2], false)
+                Snap._Keys([[side[1], side[2], true], [side[1], side[2], false]])
                 return
             }
         }
-        Snap._Key(0xA2, 0, false), Snap._Key(0xA2, 0, true)
+        Snap._Keys([[0xA2, 0, false], [0xA2, 0, true]])
     }
 
-    static _Key(vk, extended, up) => DllCall("keybd_event", "uchar", vk, "uchar", 0x1D
-        , "uint", (up ? 2 : 0) | (extended ? 1 : 0), "uptr", 0)
+    ; The key events [[vk, extended, up], ...] in ONE SendInput call, so that no other input can come between
+    ; them (fix round 1 of section 19: with two keybd_event calls, a layout key pressed again while six
+    ; windows were being placed once fell between this Ctrl up and Ctrl down, so Windows saw Win+Alt+6 and
+    ; opened the sixth taskbar button's jump list). Same events as keybd_event(vk, 0x1D, flags) sent.
+    static _Keys(keys) {
+        static size := A_PtrSize = 8 ? 40 : 28, kiOff := A_PtrSize = 8 ? 8 : 4
+        buf := Buffer(size * keys.Length, 0)
+        for i, k in keys {
+            o := (i - 1) * size
+            NumPut("uint", 1, buf, o)                                              ; INPUT_KEYBOARD
+            NumPut("ushort", k[1], "ushort", 0x1D, "uint", (k[3] ? 2 : 0) | (k[2] ? 1 : 0), buf, o + kiOff)
+        }
+        DllCall("SendInput", "uint", keys.Length, "ptr", buf, "int", size)
+    }
 
     ; Step 2: forget closed windows, un-snap windows that are no longer on their cell.
     static _Sweep() {

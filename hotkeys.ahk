@@ -42,6 +42,21 @@ SnapKeys := [
 ]
 SnapBindHotkeys(SnapModifier, SnapKeys)
 
+; ---- layouts: several windows at once -------------------------------------
+; One key fills the whole screen with the last few windows you used, the most recent in the first place
+; (docs/design.md section 19). Press the same key again to move every window on by one place.
+SnapSplit.AnyMonitor := true          ; recent windows on any monitor count; false = only the active window's monitor
+SnapSplitKeys := [
+    ; key       action                        ; the digit is the number of windows (5: the 50% in the middle)
+    ["1",       SnapSplitTopBottom],          ; top half, bottom half
+    ["2",       SnapSplitLeftRight],          ; left half, right half
+    ["3",       SnapSplitThreeColumns],       ; three equal columns
+    ["4",       SnapSplitFourWay],            ; 2 x 2 (left to right, then top to bottom)
+    ["5",       SnapSplitWideCenter],         ; 25% | 50% | 25%: the most recent window in the middle
+    ["6",       SnapSplitSixWay],             ; 3 x 2
+]
+SnapSplitBind(SnapModifier, SnapSplitKeys)
+
 ; ---- layout picker ------------------------------------------------------------
 ; A panel of thumbnails: click where the active window should go (docs/picker-design.md).
 SnapPicker.Theme := "auto"            ; "auto" follows Windows' app theme; "light" or "dark" forces one
