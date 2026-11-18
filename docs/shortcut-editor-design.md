@@ -6,10 +6,12 @@ arrangements ([`layouts-save-design.md`](layouts-save-design.md)). This is the b
 window that lists every shortcut of this repo, changes them by pressing the new keys, writes them into
 `hotkeys.ahk` and restarts the script.
 
-**Status: design only.** Nothing is built. Three hard points were measured on the VM first (section 12):
-recording a whole chord without Windows or the script acting on it, checking a rewritten `hotkeys.ahk`
-before the restart and what a restart does with a broken file, and whether the opening key is free. Every
-size, colour and time limit below is a specification, not a measurement.
+**Status: built** (`lib/shortcut.ahk`, `lib/shortcut-editor.ahk`), tested on the VM with `test/editor-keys.ahk`
+(the real window through `main.ahk`) and `test/editor-test.ahk` (reader, writer, findings in process).
+Section 16 says where the build differs from this specification and what it measured. Three hard points
+were measured on the VM before the build (section 12): recording a whole chord without Windows or the script
+acting on it, checking a rewritten `hotkeys.ahk` before the restart and what a restart does with a broken
+file, and whether the opening key is free.
 
 In short:
 
@@ -1072,3 +1074,59 @@ Each has a default built in; none blocks the build.
 7. `Edit shortcuts...` is the tray icon's **double-click action**.
 8. The group is called `Shortcut editor` (the brief said `Editor`).
 9. The modifiers of a shortcut are drawn muted and the key strong.
+
+## 16. What the build changed and measured
+
+Built 2026-11-18 on the VM (Windows 11 25H2, AutoHotkey v2.0.30, 1280x800 at 100% unless said).
+
+**Where the build differs from the sections above.**
+
+- **Cross-check (4.6).** Section 4.5 wants a row over two lines read-only in its place, section 4.6 wants
+  any difference with `Shortcut.Bound` to make the whole list read-only, and such a row is bound by
+  AutoHotkey but has no chord the reader knows. The build counts a difference only for a chord the reader
+  knows that AutoHotkey did not bind, or for more bound chords than there are rows the reader could not
+  read (unrecognised lines, unsupported key strings).
+- **Start errors without a roll-back (8.6).** An error in the start after an Apply that wrote nothing (only
+  a restart of a hand-edited file) leaves a marker `kind=failed`; the next instance opens the editor with
+  `hotkeys.ahk did not load: <message>. Edit the file by hand.`
+- **The no-row detail line** says `42 shortcuts in hotkeys.ahk` (the modifier row is not a shortcut).
+- **The question card** has a third line, `Nothing has been written to hotkeys.ahk.`, and `Keep editing`
+  is the primary (filled) button, so Enter on the default choice is the safe one.
+- **The capture card** shows only `Cancel` (and `Use default`) while listening, `Cancel` and `Use it` in
+  the confirm state; `Use it` is the current button there, with the focus ring.
+- **Group names** are drawn bold in `text`. The patterns of 4.1 are matched case-insensitively.
+- **Log lines for the tests.** Besides the events of section 9: `model` (every row: id, label, chord as
+  shown, pending and file key, state word, editable, reason, findings) at opening and after every change,
+  and `view` (state, current item, summary, banner, detail, the card's big line and message, Apply on or off,
+  DPI, theme) after every drawing, only when `SNAP_EDITOR_LOG` is set. The test reads the window through them.
+- **Tests.** One VM script drives the real window (`editor-keys.ahk`: `list` E1/E17, `cancel` E15/E27,
+  `apply` E25/E26, `modifier` E24, `conflicts` E23/E19 in part, `leave` E22/E17, `badfile` E28, `startfail`
+  E29, `readonly` E5, `shots` E34), one runs in process (`editor-test.ahk`: E1 to E5, E7, E8). Not built:
+  the pixel checks E11 to E13 (`editgeo.ahk`), E9 for own chords in the split and save tables (the picker's is tested), the full
+  chord list of E19 and E20, E21 (keys held at the start), E30 (`Validate := false`), E31 (the file changed
+  while open), E32 (read-only file), E33 (GDI soak), E14 (theme switching in process). The pictures were
+  checked by eye at 100% (light and dark) and at 150% after a live scale change.
+
+**Measured** (`editor-keys.ahk all`, 140 checks, all passed at D1 and at D4; `editor-test.ahk all`, 56 checks,
+all passed):
+
+| | Measured |
+| --- | --- |
+| Opening | median 37.5 ms at D1 and 30.1 ms at D4, worst 62 ms, over 10 openings each, from the hotkey's handler to the window shown and painted (the editor's own `open` line); the first opening, which creates the window, 81 ms |
+| Apply | in the old instance 190 ms: read 0.2, build and read-back 3.4, backup 2.8, write 2.7, `/Validate` through `cmd` 172 to 181, marker 0.8 ms. From the click on Apply to the new instance's `start` line 442 to 636 ms (D1 and D4); the new key then snapped a window at the first try |
+| Bytes | Apply of Left half and the picker (to Ctrl+Alt+P, its own modifiers): exactly those two lines differ from `hotkeys.ahk.bak`, equal to the test's own replacement; Ctrl+Alt+P then opened the picker and Ctrl+Win+Alt+Space did not; Reset all + Apply gave the shipped bytes back exactly; the modifier changed only the `SnapModifier` line |
+| Roll-back by the check | a syntax error put in a settings line by hand while the script ran: `/Validate` exit 2, the banner quoted `hotkeys.ahk (11): Missing """`, the file put back byte for byte, same process, old keys working |
+| Roll-back by the new instance | a line that throws once at start: three instances, the third opened the editor with `The new shortcuts did not load (test: thrown once at start)`, no AutoHotkey dialog, old keys working |
+| Capture | Win+D and Win+E during a capture: the editor stayed the foreground window and no Explorer window opened; Win+L and Ctrl+Alt+Delete refused with their texts; Ctrl+Win+Alt+Shift+Q, Ctrl+Q and F13 alone asked first; every part ended with no modifier down |
+| Ways out | another window activated: capture ended 23 to 58 ms later, hotkeys back (`A_IsSuspended` 0), and Ctrl+Win+Alt+Left snapped that window; idle: ended after 15.0 s; a click outside the card: ended |
+| DPI | `main.ahk` started at 1280x800 100%, the editor opened once, the display switched to 1920x1080 150%: the next opening had `GetDpiForWindow` 144 and a client of 840 x 840, sharp (looked at) |
+
+A first `run-all.sh D1` lost one `view` log line: the editor's `FileAppend` failed while the test held the
+log open with `FileRead`, and the test waited for a state it had missed. The editor now retries a log write
+five times and the test reads the log with `FileOpen` shared for writing; the three runs after that were
+clean. The same run had one failure of `picker-keys.ahk` P8 (the pointer over the neighbouring cell when
+the hover was read); it passed when run again, and no picker code it depends on changed.
+
+Not verified by the build: what a real keyboard does (M1 to M5), the tray icon's look while suspended (it is
+frozen with `TraySetIcon(, , true)`; not looked at), more than one monitor, the session-lock path of rule 4
+(no lock on the VM).

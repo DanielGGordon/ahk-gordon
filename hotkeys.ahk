@@ -1,5 +1,7 @@
 #Requires AutoHotkey v2.0
-; hotkeys.ahk -- every key binding and setting of this repo, one section per feature. Edit here.
+; hotkeys.ahk -- every key binding and setting of this repo, one section per feature. Edit here, or with the
+; shortcut editor (last section). The comments describe the keys as shipped; the editor changes the quoted keys
+; only. A key with its own modifiers ("^!q" = Ctrl+Alt+Q, "$F13" = F13 alone) ignores SnapModifier.
 
 ; ---- window snapping --------------------------------------------------------
 Snap.SquareCorners := true      ; square corners while snapped, like Windows' own snap (restored on un-snap)
@@ -8,7 +10,7 @@ Snap.Animate := false           ; no restore animation when snapping a maximized
 Snap.ForceSize := false         ; true = squeeze windows below their own minimum size (their content may break)
 Snap.Notify := "problems"       ; tooltip when a snap is refused, a window keeps its own minimum size or ends inexact; "off"
 
-SnapModifier := "^#!"                 ; Ctrl+Win+Alt. Change this line to move every snap key.
+SnapModifier := "^#!"                 ; held with every key below. The shortcut editor changes it, or change this line.
 SnapKeys := [
     ; key       action                        ; where the key sits is where the window goes
     ["Left",    SnapLeftHalf],
@@ -60,7 +62,7 @@ SnapSplitBind(SnapModifier, SnapSplitKeys)
 ; ---- layout picker ------------------------------------------------------------
 ; A panel of thumbnails: click where the active window should go (docs/picker-design.md).
 SnapPicker.Theme := "auto"            ; "auto" follows Windows' app theme; "light" or "dark" forces one
-SnapPickerKey := "Space"              ; with SnapModifier: Ctrl+Win+Alt+Space opens the picker
+SnapPickerKey := "Space"              ; with SnapModifier: opens the picker
 SnapPickerBind(SnapModifier, SnapPickerKey, SnapKeys)
 
 ; ---- saved arrangements ----------------------------------------------------
@@ -77,3 +79,10 @@ SnapSaveKeys := [
     ["F7",      "save",     3],
 ]
 SnapSaveBind(SnapModifier, SnapSaveKeys)
+
+; ---- shortcut editor ----------------------------------------------------------
+; A window that lists every key of this file and changes them: it rewrites the quoted keys here and restarts
+; the script (docs/shortcut-editor-design.md). Also in the tray menu: "Edit shortcuts...".
+; Keep this section last: reaching ShortcutEditorBind is how a restart after an Apply knows the file loaded.
+ShortcutEditorKey := "s"              ; with SnapModifier: opens the shortcut editor
+ShortcutEditorBind(SnapModifier, ShortcutEditorKey, A_LineFile)

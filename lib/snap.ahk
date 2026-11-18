@@ -10,6 +10,7 @@
 ; shared with its neighbours, measures the window's invisible borders at snap time, moves it with one
 ; SetWindowPos and reads the frame back. Every call returns a result object (docs/design.md section 3).
 #Include %A_LineFile%\..\win32.ahk
+#Include %A_LineFile%\..\shortcut.ahk
 
 class Snap {
     ; ---------------------------------------------------------------- settings (set them in hotkeys.ahk)
@@ -1123,10 +1124,14 @@ SnapBottomRightSixth(win := "A") => Snap.Layout("BottomRightSixth", win)
 SnapFull(win := "A") => Snap.Layout("Full", win)
 
 ; Register a table of [key, action] rows under one modifier. `action` is a function object
-; (SnapLeftHalf) or the name of a layout ("LeftHalf"). Each row gets its own closure.
+; (SnapLeftHalf) or the name of a layout ("LeftHalf"). Each row gets its own closure. A key with modifiers
+; of its own ("^!q", "$F13") is bound as written, without the shared one (lib\shortcut.ahk).
 SnapBindHotkeys(modifier, table) {
-    for row in table
-        Hotkey(modifier row[1], _SnapHotkeyAction(row[2]))
+    for row in table {
+        hk := Shortcut.Hotkey(modifier, row[1])
+        Hotkey(hk, _SnapHotkeyAction(row[2]))
+        Shortcut.Register(hk)
+    }
 }
 
 _SnapHotkeyAction(action) {

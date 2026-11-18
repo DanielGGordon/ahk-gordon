@@ -10,6 +10,7 @@
 #                                         and SNAP_SPLIT_LOG=C:\ahk-gordon\out\split.jsonl (one line per layout),
 #                                         SNAP_SAVE_LOG=C:\ahk-gordon\out\save.jsonl (one line per save / restore)
 #                                         and SNAP_SAVE_FILE=C:\ahk-gordon\run\saved-arrangements.ini
+#                                         and SNAP_EDITOR_LOG=C:\ahk-gordon\out\editor.jsonl (the shortcut editor)
 #   test/vm.sh main-stop                  stop main.ahk
 #   test/vm.sh shot <name>                desktop screenshot -> test/artifacts/<name>.png
 #   test/vm.sh pull <remote> <name>       copy a VM file -> test/artifacts/<name>
@@ -53,7 +54,7 @@ case $cmd in
         # the picker logs every open / pick / close here (lib\snap-picker.ahk reads SNAP_PICKER_LOG at start)
         # and the multi-window layouts one line per press (lib\snap-split.ahk reads SNAP_SPLIT_LOG at start)
         # and the saved arrangements one line per press and their slots in a file of their own (lib\snap-save.ahk)
-        winvm gui --detach "set SNAP_PICKER_LOG=C:\\ahk-gordon\\out\\picker.jsonl&& set SNAP_SPLIT_LOG=C:\\ahk-gordon\\out\\split.jsonl&& set SNAP_SAVE_LOG=C:\\ahk-gordon\\out\\save.jsonl&& set SNAP_SAVE_FILE=C:\\ahk-gordon\\run\\saved-arrangements.ini&& $AHK C:\\ahk-gordon\\main.ahk" ;;
+        winvm gui --detach "set SNAP_PICKER_LOG=C:\\ahk-gordon\\out\\picker.jsonl&& set SNAP_SPLIT_LOG=C:\\ahk-gordon\\out\\split.jsonl&& set SNAP_SAVE_LOG=C:\\ahk-gordon\\out\\save.jsonl&& set SNAP_SAVE_FILE=C:\\ahk-gordon\\run\\saved-arrangements.ini&& set SNAP_EDITOR_LOG=C:\\ahk-gordon\\out\\editor.jsonl&& $AHK C:\\ahk-gordon\\main.ahk" ;;
   main-stop) stop_main ;;
   shot) mkdir -p "$ART"; winvm screenshot "$ART/$1.png" ;;
   pullout) mkdir -p "$ART/$1"

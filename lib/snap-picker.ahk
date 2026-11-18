@@ -442,19 +442,13 @@ class SnapPicker {
     }
 
     ; The footer's key hints from a snap key table (rows [key, action]; an action is a function named
-    ; Snap<LayoutName> or a layout name): modifiers spelled out in the order written, joined by "+", a
-    ; one-character key upper-cased.
+    ; Snap<LayoutName> or a layout name): Shortcut.Text, modifiers spelled out in the order written, joined by
+    ; "+", a one-character key upper-cased; a key with its own modifiers shows those.
     static BuildHints(modifier, keys) {
         this.Hints := Map()
         this.Hints.CaseSense := false
         if !IsObject(keys)
             return
-        mods := ""
-        for ch in StrSplit(modifier) {
-            word := ch = "^" ? "Ctrl" : ch = "#" ? "Win" : ch = "!" ? "Alt" : ch = "+" ? "Shift" : ""
-            if word != ""
-                mods .= word "+"
-        }
         for row in keys {
             act := row[2], name := ""
             if act is String
@@ -462,7 +456,7 @@ class SnapPicker {
             else if HasProp(act, "Name") && SubStr(act.Name, 1, 4) = "Snap"
                 name := SubStr(act.Name, 5)
             if name != "" && Snap.LayoutIndex.Has(name) && !this.Hints.Has(name)
-                this.Hints[name] := mods (StrLen(row[1]) = 1 ? StrUpper(row[1]) : row[1])
+                this.Hints[name] := Shortcut.Text(Shortcut.Hotkey(modifier, row[1]))
         }
     }
 
@@ -1173,8 +1167,10 @@ class SnapPicker {
 ; hints from the snap key table (rows [key, action]; an action is a function named Snap<LayoutName> or a
 ; layout name) and create the hidden panel.
 SnapPickerBind(modifier, key, keys := "") {
-    SnapPicker.Modifier := modifier, SnapPicker.Key := key
+    SnapPicker.Modifier := modifier, SnapPicker.Key := Shortcut.Key(key)
     SnapPicker.BuildHints(modifier, keys)
-    Hotkey(modifier key, (*) => SnapPicker.Toggle())
+    hk := Shortcut.Hotkey(modifier, key)
+    Hotkey(hk, (*) => SnapPicker.Toggle())
+    Shortcut.Register(hk)
     SnapPicker.Init()
 }
