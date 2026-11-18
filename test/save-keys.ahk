@@ -1013,39 +1013,135 @@ PartPicker() {
     Check("L21 the panel is closed", !PanelOpen())
 }
 
-; the README's pictures over the real wallpaper: saved, scrambled, restored, two apps closed and filled
+; the README's pictures over the real wallpaper: saved, scrambled, restored, two apps closed and filled.
+; Notepad, not Edge: the test Edge runs under a profile of its own and gets a second taskbar button beside
+; the pinned one. Notepad brings back the tabs it had, so a new blank tab is opened in it (Ctrl+N). The
+; windows are activated by a click, not WinActivate: a SetForegroundWindow that Windows refuses leaves the
+; taskbar button red ("wants attention").
+; Before each picture the pointer goes into the screen's bottom-right corner (the VM draws it into the
+; picture), after the tooltip came up next to it.
 PartShots() {
     CloseApps()
     try FileDelete(SAVEFILE)
     wa := WorkAreaOf().wa
-    w := Need(["vscode", "explorer", "conhost", "edge", "calc", "charmap"])
-    Activate(w[1]), PressWatch("Left", [w[1]], 300)                          ; Ctrl+Win+Alt+Left
-    Activate(w[2]), PressWatch("i", [w[2]], 300)                             ; top-right quarter
-    Activate(w[3]), PressWatch("k", [w[3]], 300)                             ; bottom-right quarter
-    Place(w[4], wa.l + wa.w * 8 // 100, wa.t + wa.h * 22 // 100, wa.w * 50 // 100, wa.h * 62 // 100)
-    Place(w[5], wa.l + wa.w * 66 // 100, wa.t + wa.h * 12 // 100, 330, 520)
-    EnsureRestored(w[6]), WinMove(wa.l + wa.w * 36 // 100, wa.t + wa.h * 4 // 100, , , w[6])   ; fixed size: only moved
-    for h in [w[6], w[4], w[5]]
-        Activate(h)
-    MouseMove(wa.l + wa.w * 45 // 100, wa.t + wa.h * 90 // 100, 0)
-    Sleep(800)
-    PressKey("F5"), Sleep(700)
-    SaveScreenPng(OUTDIR "\arrangement-1-saved.png")
+    X(pct) => wa.l + wa.w * pct // 100
+    Y(pct) => wa.t + wa.h * pct // 100
+    w := Need(["vscode", "explorer", "conhost", "notepad", "calc", "charmap"])
+    vscode := w[1], explorer := w[2], conhost := w[3], notepad := w[4], calc := w[5], charmap := w[6]
+    ClickActivate(notepad, "body"), CloseBlankTabs(notepad)
+    SendEvent("^n"), Sleep(500)                                             ; a blank tab, not what other tests left
+    Activate(vscode), PressWatch("Left", [vscode], 300)                     ; Ctrl+Win+Alt+Left: left half
+    Activate(explorer), PressWatch("i", [explorer], 300)                    ; top-right quarter
+    Place(conhost, X(67), Y(62), wa.w * 29 // 100, wa.h * 34 // 100)       ; floating, bottom right
+    Place(notepad, X(29), Y(64), wa.w * 37 // 100, wa.h * 33 // 100)       ; wide enough for its two tabs
+    Place(calc, X(3), Y(30), 330, 490)
+    EnsureRestored(charmap), WinMove(X(32), Y(4), , , charmap)              ; fixed size: only moved
+    for h in [conhost, notepad, charmap, calc]
+        ClickActivate(h, h = notepad ? "body" : "caption")
+    ; Calculator's button is red from its start (apps.ahk opened it in the background), also after a click.
+    ; What cleared it in every run is what a restore does: minimized, shown without activation, then
+    ; activated with attached input (WinRestore activates, Windows refuses it, and the button flashes again)
+    WinMinimize(calc), Sleep(400), DllCall("ShowWindow", "ptr", calc, "int", 4), Sleep(400)   ; SW_SHOWNOACTIVATE
+    AttachedActivate(calc), Sleep(300)
+    Shot(name, key := "") {
+        ClosePopups()
+        StopFlashing()
+        ParkMouse()
+        Sleep(300)
+        if key != ""
+            PressKey(key)
+        Sleep(700)
+        MouseMove(A_ScreenWidth - 1, A_ScreenHeight - 1, 0)                 ; the tooltip stays where it came up
+        ClosePopups()
+        StopFlashing()
+        Sleep(400)
+        SaveScreenPng(OUTDIR "\" name)
+    }
+    Shot("arrangement-1-saved.png", "F5")
     Sleep(2600)
-    Scramble([w[2], w[5], w[1], w[4], w[3], w[6]], w[3])
-    Sleep(1000)
-    SaveScreenPng(OUTDIR "\arrangement-2-scrambled.png")
-    PressKey("F1"), Sleep(900)
-    SaveScreenPng(OUTDIR "\arrangement-3-restored.png")
+    ; moved apart so that each one can be told: Explorer maximized at the back, Calculator minimized
+    WinMaximize(explorer), Sleep(300)
+    Place(vscode, X(44), Y(5), wa.w * 47 // 100, wa.h * 53 // 100)
+    Place(conhost, X(5), Y(8), wa.w * 36 // 100, wa.h * 35 // 100)
+    Place(notepad, X(6), Y(56), wa.w * 38 // 100, wa.h * 37 // 100)
+    WinMove(X(54), Y(40), , , charmap)
+    WinMinimize(calc), Sleep(300)
+    for h in [vscode, notepad, charmap, conhost]
+        ClickActivate(h, h = vscode || h = notepad ? "body" : "caption")
+    Shot("arrangement-2-scrambled.png")
+    Shot("arrangement-3-restored.png", "F1")
     Sleep(2600)
-    CloseKind("edge"), CloseKind("calc")
+    ClickActivate(notepad, "body"), CloseBlankTabs(notepad)                  ; Notepad keeps its tabs for next time
+    CloseKind("notepad"), CloseKind("calc")
     f := [Need(["regedit"])[1], Need(["win32"])[1]]                          ; regedit's taskbar button left of font viewer's
     for i, h in f
         Place(h, wa.l + 20 + 30 * i, wa.t + 20 + 30 * i, 600, 420)
-    Activate(w[2])
-    Sleep(500)
-    PressKey("F1"), Sleep(900)
-    SaveScreenPng(OUTDIR "\arrangement-4-filled.png")
+    ClickActivate(explorer, "caption", 0.6)
+    Shot("arrangement-4-filled.png", "F1")
     Out({shots: "arrangement-1-saved.png arrangement-2-scrambled.png arrangement-3-restored.png arrangement-4-filled.png"})
     Sleep(2600)
+}
+
+; activate a window as a user does: raised without activation (so that the click lands on it), then a click
+; on its caption at fx of its width, or in the middle of its body (VS Code's caption holds a search box,
+; Notepad's its tabs; a click in Calculator's body would press a key, in a console's would start a selection)
+ClickActivate(h, where := "caption", fx := 0.35) {
+    ToTop(h), Sleep(150)
+    f := FrameOf(h)
+    if where = "body"
+        MouseClick("Left", f.l + f.w // 2, f.t + f.h // 2, 1, 0)
+    else
+        MouseClick("Left", f.l + Round(f.w * fx), f.t + 12, 1, 0)
+    t := A_TickCount
+    while DllCall("GetForegroundWindow", "ptr") != h && A_TickCount - t < 1000
+        Sleep(20)
+    Sleep(80)
+    if DllCall("GetForegroundWindow", "ptr") != h
+        Check("setup: click-activate " KindOf(h), false, {foreground: KindOf(DllCall("GetForegroundWindow", "ptr"))})
+}
+
+; close every empty "Untitled" tab of Notepad (Ctrl+W; an empty tab closes without a question), so that the
+; picture's blank tab does not stay in Notepad's session; the others are left alone
+CloseBlankTabs(h) {
+    loop 12 {
+        t := WinGetTitle("ahk_id " h)
+        if InStr(t, "Untitled") = 1 && InStr(t, "*") != 1 {
+            SendEvent("^w"), Sleep(300)
+            if !WinExist("ahk_id " h)
+                return
+        } else
+            SendEvent("^{Tab}"), Sleep(250)
+    }
+}
+
+; OneDrive's reminders ("Turn On Windows Backup") pop up over the desktop now and then: closed, as its X does
+ClosePopups() {
+    for h in WinGetList("ahk_exe OneDrive.exe")
+        if DllCall("IsWindowVisible", "ptr", h) && (f := FrameOf(h)) && f.w > 100 && f.h > 100
+            PostMessage(0x10, 0, 0, , "ahk_id " h)                              ; WM_CLOSE
+}
+
+; SetForegroundWindow with this thread's input attached to the foreground window's thread, as the restore
+; does it (lib\snap-save.ahk _ForegroundAttached, written again here)
+AttachedActivate(h) {
+    fg := DllCall("GetForegroundWindow", "ptr")
+    ft := DllCall("GetWindowThreadProcessId", "ptr", fg, "ptr", 0, "uint"), me := DllCall("GetCurrentThreadId", "uint")
+    a := ft != me && DllCall("AttachThreadInput", "uint", me, "uint", ft, "int", 1)
+    DllCall("SetForegroundWindow", "ptr", h), DllCall("BringWindowToTop", "ptr", h)
+    if a
+        DllCall("AttachThreadInput", "uint", me, "uint", ft, "int", 0)
+}
+
+; FLASHW_STOP on every ordinary window: a taskbar button that "wants attention" is drawn red
+StopFlashing() {
+    Stop(w) {
+        fi := Buffer(32, 0)                                                     ; FLASHWINFO
+        NumPut("uint", 32, fi, 0), NumPut("ptr", w, fi, 8), NumPut("uint", 0, fi, 16)
+        DllCall("FlashWindowEx", "ptr", fi)
+    }
+    for h in Stacking() {
+        Stop(h)
+        try for c in WinGetControlsHwnd("ahk_id " h)                            ; a UWP app's CoreWindow
+            Stop(c)
+    }
 }

@@ -228,7 +228,7 @@ class Snap {
         ctx := 0
         try {
             Snap._Sweep()
-            ctx := Snap._Place(res, 0, 0, 0, 0, 0, 0, win, 0, {rect: cell, activate: activate})
+            ctx := Snap._Place(res, 0, 0, 0, 0, 0, 0, win, 0, {rect: cell, activate: activate, square: square})
             if res.status != "refused" {
                 if square
                     res.corners := Snap._Cosmetics(res.hwnd, res.frame, ctx)
@@ -404,8 +404,9 @@ class Snap {
 
     ; ================================================================ the algorithm
 
-    ; Steps 3 to 10. Fills `res`; returns the context the deferred re-check needs. R = {rect, activate}: the
-    ; rectangle of ToRect in the place of the grid cell (and its monitor in the place of `monitor`).
+    ; Steps 3 to 10. Fills `res`; returns the context the deferred re-check needs. R = {rect, activate, square}:
+    ; the rectangle of ToRect in the place of the grid cell (and its monitor in the place of `monitor`);
+    ; square = false: the corners stay round, so the fit does not look for a size that square corners need.
     static _Place(res, cols, rows, col, row, colSpan, rowSpan, win, monitor, R := "") {
         ; step 3: resolve and check
         hwnd := 0
@@ -423,9 +424,9 @@ class Snap {
         if !DllCall("SendMessageTimeoutW", "ptr", hwnd, "uint", 0, "ptr", 0, "ptr", 0, "uint", 2, "uint", 200, "ptr*", &reply := 0, "ptr")
             return Snap._Refuse(res, "busy")
         ; step 5: monitor and work area
-        activate := true
+        activate := true, square := true
         if IsObject(R) {
-            cell := R.rect, activate := R.activate
+            cell := R.rect, activate := R.activate, square := R.square
             m := Win32.MonitorInfo(Win32.MonitorOfRect(cell))
             work := Snap._Bounds(m.work, cell)
         } else {
@@ -439,7 +440,7 @@ class Snap {
         style := Win32.Style(hwnd), ex := Win32.ExStyle(hwnd)
         sizable := (style & 0x40000) != 0
         iconic := Win32.IsIconic(hwnd), zoomed := Win32.IsZoomed(hwnd), arranged := Win32.IsArranged(hwnd)
-        ctx := {hwnd: hwnd, cell: cell, work: work, mon: m.mon, hmon: m.hmon, sizable: sizable}
+        ctx := {hwnd: hwnd, cell: cell, work: work, mon: m.mon, hmon: m.hmon, sizable: sizable, square: square}
         ; step 8: leave minimized, maximized and arranged in one call
         fg0 := iconic && !activate ? DllCall("GetForegroundWindow", "ptr") : 0
         if iconic || zoomed || arranged {
@@ -550,7 +551,7 @@ class Snap {
         ctx.shrunk := shrunk
         ; a stretched window on its cell whose size would leave a transparent line under square corners
         ; (section 8) still goes through the search, which looks for a size without that line
-        lineOnCell := virt && Snap.SquareCorners && Win32.RectEq(fr, cell) && Snap._LineClasses(hwnd, ctx.hmon)
+        lineOnCell := virt && Snap.SquareCorners && (!ctx.HasOwnProp("square") || ctx.square) && Win32.RectEq(fr, cell) && Snap._LineClasses(hwnd, ctx.hmon)
             && Snap._SquareLeavesLine(hwnd, ctx.hmon)
         if Win32.RectEq(fr, cell) && !lineOnCell {
             res.status := "exact"
@@ -750,7 +751,7 @@ class Snap {
     static _VirtualSearch(res, ctx, ins0, lastReq) {
         D := [[0, 0], [0, 1], [-1, 0], [-1, 1], [1, 0], [0, -1], [1, 1], [-1, -1], [1, -1]]
         hwnd := ctx.hwnd, cell := ctx.cell, work := ctx.work
-        lineAware := Snap.SquareCorners && Snap._LineClasses(hwnd, ctx.hmon)
+        lineAware := Snap.SquareCorners && (!ctx.HasOwnProp("square") || ctx.square) && Snap._LineClasses(hwnd, ctx.hmon)
         if lineAware || ctx.shrunk {
             ; requests 2 px wider too: some cells have no size within 1 px that avoids the line, and a shrunk
             ; window whose rect crosses the monitor edge cannot take every width there (fix round 3)

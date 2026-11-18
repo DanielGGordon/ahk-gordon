@@ -140,12 +140,25 @@ class SnapSave {
             e.state := iconic ? "minimized" : "maximized"
             wp := Win32.GetPlacement(h)
             n := Win32.RectFromBuf(wp, 28)                       ; workspace coordinates
-            hmon := zoomed ? Win32.MonitorOfWindow(h) : Win32.MonitorOfRect(n)
-            m := Win32.MonitorInfo(hmon)
-            dx := 0, dy := 0
-            if !(Win32.ExStyle(h) & 0x80)
-                dx := m.work.l - m.mon.l, dy := m.work.t - m.mon.t
-            e.restore := Win32.LTRB(n.l + dx, n.t + dy, n.r + dx, n.b + dy)
+            tool := Win32.ExStyle(h) & 0x80                       ; a tool window's are desktop coordinates
+            Desk(mi) => tool ? n : Win32.LTRB(n.l + mi.work.l - mi.mon.l, n.t + mi.work.t - mi.mon.t
+                , n.r + mi.work.l - mi.mon.l, n.b + mi.work.t - mi.mon.t)
+            if zoomed {
+                hmon := Win32.MonitorOfWindow(h)
+            } else {
+                ; minimized: the monitor of the rectangle in desktop coordinates, which depend on that monitor's
+                ; work area offset (a taskbar at the top or left). First guess: the workspace rectangle taken as
+                ; desktop coordinates; then the monitor of the rectangle converted with the guess's offset,
+                ; once more if that is another monitor
+                hmon := Win32.MonitorOfRect(n)
+                loop 2 {
+                    next := Win32.MonitorOfRect(Desk(Win32.MonitorInfo(hmon)))
+                    if next = hmon
+                        break
+                    hmon := next
+                }
+            }
+            e.restore := Desk(Win32.MonitorInfo(hmon))
             if iconic
                 e.maxOnRestore := (NumGet(wp, 4, "uint") & 2) ? 1 : 0       ; WPF_RESTORETOMAXIMIZED
         }
@@ -266,14 +279,22 @@ class SnapSave {
             Stage("filled")
         }
         Stage("matched")
+        ; the spots left to right first, then the matched windows: a fill that refuses hands its spot on to the
+        ; next candidate, and only spots not placed yet can give theirs up for it (_Refill)
+        order := [], isSpot := Map()
+        for sp in spots
+            order.Push(sp), isSpot[sp.entry] := 1
+        for it in items
+            if !isSpot.Has(it.entry)
+                order.Push(it)
         ; 6.4 move: minimized, maximized, then every normal frame together
-        for it in items {
+        for it in order {
             if !it.hwnd || IsObject(it.result)
                 continue
             if it.state = "minimized"
                 this._ToMinimized(it)
             else if it.state = "maximized"
-                this._ToMaximized(it, queue, used)
+                this._ToMaximized(it, spots, queue, used)
         }
         ; a matched window that cannot be resized by the user (a dialog-style main window, Character Map) is
         ; given its saved size back first: the frame was that size when saved; ToRect then only moves it
@@ -292,11 +313,11 @@ class SnapSave {
         if jobs.Length > 1
             Snap.Prestage(jobs)
         Stage("prestaged")
-        for it in items {
+        for it in order {
             while it.hwnd && it.state = "normal" && !IsObject(it.result) {
                 r := Snap.ToRect(it.target, it.hwnd, {square: it.how != "fill" && it.e.square, activate: false})
                 if r.status = "refused" && it.how = "fill" {   ; the spot goes to the next candidate
-                    this._NextFill(it, queue, used)
+                    this._Refill(it, spots, queue, used)
                     continue
                 }
                 it.result := r, it.moved := it.moved || r.moves > 0
@@ -354,10 +375,11 @@ class SnapSave {
                     want := seq[1]
                     break
                 }
+        ; the attached call first: a plain SetForegroundWindow that Windows refuses flashes the window's taskbar
+        ; button, and the button stays red ("wants attention") after a later call activated it (seen on the VM
+        ; in the README's pictures)
         if want && DllCall("GetForegroundWindow", "ptr") != want {
-            if DllCall("SetForegroundWindow", "ptr", want)
-                res.focus := "set"
-            else if this._ForegroundAttached(want)
+            if this._ForegroundAttached(want)
                 res.focus := "attached"
             else {
                 SetWinDelay(-1)                          ; this thread only: no 100 ms sleep after the activation
@@ -367,6 +389,13 @@ class SnapSave {
         } else
             res.focus := want ? "had" : "none"
         Stage("focus")
+        ; the window that gets the focus goes on top, also where a window was raised above it without
+        ; activation before the save
+        for i, h in seq
+            if h = want && i > 1 {
+                seq.RemoveAt(i), seq.InsertAt(1, want)
+                break
+            }
         if seq.Length {
             vs := Win32.LTRB(SysGet(76), SysGet(77), SysGet(76) + SysGet(78), SysGet(77) + SysGet(79))   ; the virtual screen
             loop 2 {
@@ -439,6 +468,32 @@ class SnapSave {
         return false
     }
 
+    ; A fill that refused its spot (6.3): the spot takes the next candidate in taskbar order, also one that
+    ; was meant for a spot further right that is not placed yet; those spots take the candidates after it in
+    ; turn, and the last one may be left empty. Spots already placed keep their windows. spots: left to right.
+    static _Refill(sp, spots, queue, used) {
+        later := [], back := [], after := false
+        for s in spots {
+            if s = sp {
+                after := true
+                continue
+            }
+            ; a maximized spot is placed before any normal one: from a normal spot's refusal on, they stay
+            if after && !IsObject(s.result) && (s.state = "normal" || sp.state = "maximized") {
+                later.Push(s)
+                if s.hwnd && s.how = "fill"
+                    back.Push(s.hwnd), used.Delete(s.hwnd)
+                s.hwnd := 0, s.how := "", s.moved := false
+            }
+        }
+        if back.Length
+            queue.InsertAt(1, back*)
+        sp.moved := false
+        this._NextFill(sp, queue, used)
+        for s in later
+            this._NextFill(s, queue, used)
+    }
+
     ; not hung, and answers WM_NULL within 30 ms
     static _Answers(h) => !DllCall("IsHungAppWindow", "ptr", h, "int")
         && DllCall("SendMessageTimeoutW", "ptr", h, "uint", 0, "ptr", 0, "ptr", 0, "uint", 2, "uint", 30, "ptr*", &reply := 0, "ptr")
@@ -485,7 +540,7 @@ class SnapSave {
         it.moved := ok ? true : false
     }
 
-    static _ToMaximized(it, queue, used) {
+    static _ToMaximized(it, spots, queue, used) {
         loop {
             h := it.hwnd
             if !h
@@ -510,7 +565,7 @@ class SnapSave {
                 it.result := {status: "refused", reason: why}
                 return
             }
-            this._NextFill(it, queue, used)                                      ; a fill that refuses: the next one
+            this._Refill(it, spots, queue, used)                                 ; a fill that refuses: the next one
         }
     }
 
@@ -555,30 +610,43 @@ class SnapSave {
 
     ; Match entries to live windows (6.1). entries and live: [{exe, title, class, app, hwnd, pid}], both top of
     ; the stacking first. Returns, per entry, {live: index or 0, how: "hwnd" | "title" | "similar" | "app" | ""}.
-    ; Each live window is the match of at most one entry.
+    ; Each live window is the match of at most one entry. The title decides first: a saved window shows its
+    ; saved title wherever a window has that title now; the same window only where none has.
     static Match(entries, live) {
         out := [], used := Map()
         for e in entries
             out.Push({live: 0, how: ""})
-        ; tier 0: the same window (handle and process id, exe and class: handles are reused)
+        ; the same window: handle and process id, exe and class (handles are reused)
+        Same(e, w) => e.hwnd && w.hwnd = e.hwnd && w.pid = e.pid && e.exe = w.exe && e.class == w.class
+        SameTitle(e, w) => SnapSave._SameApp(e, w) && Trim(e.title, " `t") == Trim(w.title, " `t")
+        ; tier 1a: the same window, and its title unchanged
         for i, e in entries
-            if e.hwnd
-                for j, w in live
-                    if !used.Has(j) && w.hwnd = e.hwnd && w.pid = e.pid && e.exe = w.exe && e.class == w.class {
-                        out[i] := {live: j, how: "hwnd"}, used[j] := 1
-                        break
-                    }
-        ; tier 1: same app, same title; same class first, then the higher live window
+            for j, w in live
+                if !used.Has(j) && Same(e, w) && SameTitle(e, w) {
+                    out[i] := {live: j, how: "hwnd"}, used[j] := 1
+                    break
+                }
+        ; tier 1b: same app, same title; same class first, then the higher live window
         for i, e in entries {
             if out[i].live
                 continue
             best := 0
             for j, w in live
-                if !used.Has(j) && this._SameApp(e, w) && Trim(e.title, " `t") == Trim(w.title, " `t")
+                if !used.Has(j) && SameTitle(e, w)
                     if !best || e.class == w.class && !(e.class == live[best].class)
                         best := j
             if best
                 out[i] := {live: best, how: "title"}, used[best] := 1
+        }
+        ; tier 1c: the same window with another title now (a browser whose tab changed)
+        for i, e in entries {
+            if out[i].live
+                continue
+            for j, w in live
+                if !used.Has(j) && Same(e, w) {
+                    out[i] := {live: j, how: "hwnd"}, used[j] := 1
+                    break
+                }
         }
         ; tier 2: same app, similar title; pairs best first over all entries at once
         pairs := []
@@ -625,20 +693,23 @@ class SnapSave {
     }
 
     ; The live monitor that stands for a saved one (6.2): same id, same name and rectangle, same rectangle,
-    ; same name, else the primary. Returns {monitor, how}.
+    ; same name, else the primary. Returns {monitor, how}. A live monitor whose id is known and differs from
+    ; a known saved id is another monitor: the name and rectangle rules never pick it (the saved one is gone,
+    ; and the screen that took its place on the desktop is not it).
     static MapMonitor(saved, live) {
         if saved.id != ""
             for m in live
                 if m.id = saved.id
                     return {monitor: m, how: "id"}
+        Other(m) => saved.id != "" && m.id != "" && m.id != saved.id
         for m in live
-            if m.name = saved.name && Win32.RectEq(m.mon, saved.mon)
+            if !Other(m) && m.name = saved.name && Win32.RectEq(m.mon, saved.mon)
                 return {monitor: m, how: "name+rect"}
         for m in live
-            if Win32.RectEq(m.mon, saved.mon)
+            if !Other(m) && Win32.RectEq(m.mon, saved.mon)
                 return {monitor: m, how: "rect"}
         for m in live
-            if m.name = saved.name
+            if !Other(m) && m.name = saved.name
                 return {monitor: m, how: "name"}
         return {monitor: this._PrimaryOf(live), how: "primary"}
     }

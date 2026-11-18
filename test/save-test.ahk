@@ -6,7 +6,8 @@
 ;   test/vm.sh run save-test.ahk file         L4 the file: write three arrangements, read back, hand edits
 ;   test/vm.sh run save-test.ahk torect       L5 (part) Snap.ToRect on test windows: odd rectangles, past the
 ;                                             screen edge, from maximized and minimized without activation
-;   test/vm.sh run save-test.ahk taskbar      L7 (part) Taskbar.Order against the order the apps were opened in
+;   test/vm.sh run save-test.ahk taskbar      L7 (part) Taskbar.Order against windows with app ids in a known
+;                                             button order; L11 (model) a fill that refuses its spot
 ;   test/vm.sh run save-test.ahk all          all of them
 ;
 ; One JSON line per check, a summary line; exit 1 when a check fails.
@@ -72,7 +73,7 @@ PartModel() {
     entries := [
         E("Code.exe", "main.ahk - ahk-gordon - Visual Studio Code"),          ; 1 -> similar (ahk-gordon)
         E("Code.exe", "index.ts - webapp - Visual Studio Code"),              ; 2 -> similar (webapp)
-        E("notepad.exe", "todo.txt - Notepad", "Notepad", "", 0x111, 50),     ; 3 -> hwnd
+        E("notepad.exe", "todo.txt - Notepad", "Notepad", "", 0x111, 50),     ; 3 -> title: the title decides before the handle
         E("ApplicationFrameHost.exe", "Calculator", "AFW", "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"),   ; 4 -> title
         E("ApplicationFrameHost.exe", "Settings", "AFW", "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel"),   ; 5 -> none
         E("explorer.exe", "Public", "CabinetWClass", "", 0x222, 60),          ; 6 -> hwnd 0x222 belongs to another exe now: title
@@ -84,9 +85,9 @@ PartModel() {
     live := [
         E("Code.exe", "app.ts - webapp - Visual Studio Code"),                ; 1
         E("Code.exe", "hotkeys.ahk - ahk-gordon - Visual Studio Code"),       ; 2
-        E("notepad.exe", "something else - Notepad", "Notepad", "", 0x111, 50),   ; 3
+        E("notepad.exe", "something else - Notepad", "Notepad", "", 0x111, 50),   ; 3 entry 3's own window, another title now: unused
         E("ApplicationFrameHost.exe", "Calculator", "AFW", "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"),   ; 4
-        E("notepad.exe", "todo.txt - Notepad", "Notepad", "", 0x333, 51),     ; 5 unused (entry 3 took its hwnd)
+        E("notepad.exe", "todo.txt - Notepad", "Notepad", "", 0x333, 51),     ; 5 entry 3's title
         E("Paint.exe", "b.png - Paint"),                                      ; 6 other exe: never
         E("explorer.exe", "Public", "CabinetWClass", "", 0x444, 70),          ; 7
         E("explorer.exe", "Public", "CabinetWClass", "", 0x222, 99),          ; 8 hwnd reused by another pid
@@ -95,7 +96,7 @@ PartModel() {
         E("regedit.exe", "xyz", "Other"),                                     ; 11 same exe, other class: after 10
         E("ApplicationFrameHost.exe", "Calculator", "AFW", "Some.Other!App"), ; 12 same exe, other app id
     ]
-    want := [[2, "similar"], [1, "similar"], [3, "hwnd"], [4, "title"], [0, ""], [7, "title"], [8, "title"], [9, "similar"], [0, ""], [10, "app"]]
+    want := [[2, "similar"], [1, "similar"], [5, "title"], [4, "title"], [0, ""], [7, "title"], [8, "title"], [9, "similar"], [0, ""], [10, "app"]]
     got := SnapSave.Match(entries, live)
     usedTwice := false, seen := Map()
     for i, g in got {
@@ -108,6 +109,20 @@ PartModel() {
     ; the two-project case saved in the other order gives the same pairs
     got2 := SnapSave.Match([entries[2], entries[1]], [live[2], live[1]])
     Check("L2 two VS Code projects, other order", got2[1].live = 2 && got2[2].live = 1, {got: got2[1].live "," got2[2].live})
+    ; two Explorer windows that swapped folders: each saved folder goes where a window shows it now (review fix)
+    gs := SnapSave.Match([E("explorer.exe", "X", "CabinetWClass", "", 0xA1, 7), E("explorer.exe", "Y", "CabinetWClass", "", 0xA2, 7)]
+        , [E("explorer.exe", "Y", "CabinetWClass", "", 0xA1, 7), E("explorer.exe", "X", "CabinetWClass", "", 0xA2, 7)])
+    Check("L2 swapped titles: by title, not by handle", gs[1].live = 2 && gs[1].how = "title" && gs[2].live = 1 && gs[2].how = "title"
+        , {got: gs[1].live " " gs[1].how ", " gs[2].live " " gs[2].how})
+    ; two windows with one title: each entry gets its own window back
+    gs := SnapSave.Match([E("explorer.exe", "Public", "CabinetWClass", "", 0xB1, 8), E("explorer.exe", "Public", "CabinetWClass", "", 0xB2, 8)]
+        , [E("explorer.exe", "Public", "CabinetWClass", "", 0xB2, 8), E("explorer.exe", "Public", "CabinetWClass", "", 0xB1, 8)])
+    Check("L2 one title twice: each its own window", gs[1].live = 2 && gs[1].how = "hwnd" && gs[2].live = 1 && gs[2].how = "hwnd"
+        , {got: gs[1].live " " gs[1].how ", " gs[2].live " " gs[2].how})
+    ; the same window with a new title, another window of the app with an unrelated one: the handle decides
+    gs := SnapSave.Match([E("msedge.exe", "Inbox - Mail", "Chrome_WidgetWin_1", "", 0xC1, 9)]
+        , [E("msedge.exe", "News", "Chrome_WidgetWin_1", "", 0xC2, 9), E("msedge.exe", "Weather", "Chrome_WidgetWin_1", "", 0xC1, 9)])
+    Check("L2 new title: the same window by handle", gs[1].live = 2 && gs[1].how = "hwnd", {got: gs[1].live " " gs[1].how})
     ; more windows than entries / more entries than windows
     got3 := SnapSave.Match([E("a.exe", "x"), E("a.exe", "y"), E("a.exe", "z")], [E("a.exe", "q")])
     Check("L2 more entries than windows: the first entry by tier 3", got3[1].live = 1 && got3[1].how = "app" && !got3[2].live && !got3[3].live)
@@ -126,6 +141,9 @@ PartModel() {
         ["no id: renumbered, same rect", M("\\.\DISPLAY2", "", 0, m2.mon, m2.work), [M("\\.\DISPLAY1", "", 1, m1.mon, m1.work), M("\\.\DISPLAY5", "", 0, m2.mon, m2.work)], "\\.\DISPLAY5", "rect"],
         ["no id: same name, resolution changed", M("\\.\DISPLAY1", "", 1, Rc(0, 0, 1280, 800), Rc(0, 0, 1280, 752)), [M("\\.\DISPLAY1", "", 1, Rc(0, 0, 1360, 768), Rc(0, 0, 1360, 720))], "\\.\DISPLAY1", "name"],
         ["left of the primary (negative)", m0, [m0, m1], "ID-C", "id"],
+        ["gone, another monitor moved into its place (review fix)", m2, [m1, M("\\.\DISPLAY3", "ID-C", 0, m2.mon, m2.work)], "ID-A", "primary"],
+        ["gone, another monitor with its name and place", m2, [m1, M("\\.\DISPLAY2", "ID-C", 0, m2.mon, m2.work)], "ID-A", "primary"],
+        ["saved without id: name and rect still decide", M("\\.\DISPLAY2", "", 0, m2.mon, m2.work), [m1, M("\\.\DISPLAY2", "ID-C", 0, m2.mon, m2.work)], "ID-C", "name+rect"],
     ]
     for c in cases {
         r := SnapSave.MapMonitor(c[2], c[3])
@@ -251,8 +269,6 @@ PartToRect() {
 ; ================================================================ L7 (part)
 
 PartTaskbar() {
-    ; every registered test window, in the order apps.ahk opened them; the order Taskbar.Order gives them must
-    ; keep the order of their first windows per app (a button per app, appended as apps start)
     t0 := QPC()
     b := Taskbar.Buttons()
     ms := Round(QPC() - t0, 1)
@@ -263,6 +279,48 @@ PartTaskbar() {
     for x in b
         ids .= x.id " | "
     Out({buttons: ids})
+    ; (a) a known order: four windows of this script, each given an app id of its own (A, B, C, then a second
+    ; A) and shown one after the other, so the taskbar appends a button for A, B and C in that order and puts
+    ; the second A on A's button. Given most recent first as C, A2, B, A, the order must be A2, A, B, C.
+    guis := Map(), stamp := A_TickCount
+    for k in ["A", "B", "C", "A2"] {
+        g := Gui("+Resize", "ahkg-taskbar-" k)
+        id := "AhkGordon.TaskbarTest." stamp "." SubStr(k, 1, 1)
+        Check("L7 setup: app id " k, SetWindowAppId(g.Hwnd, id))
+        g.Show("x" (40 + 60 * A_Index) " y" (40 + 40 * A_Index) " w320 h160 NoActivate")
+        guis[k] := g
+        Sleep(500)                                   ; the button appears before the next window
+    }
+    Sleep(500)
+    given := [guis["C"].Hwnd, guis["A2"].Hwnd, guis["B"].Hwnd, guis["A"].Hwnd]
+    want := [guis["A2"].Hwnd, guis["A"].Hwnd, guis["B"].Hwnd, guis["C"].Hwnd]
+    Names(list) {
+        out := ""
+        for h in list {
+            n := Format("0x{:X}", h)
+            for k, g in guis
+                if g.Hwnd = h
+                    n := k
+            out .= (out = "" ? "" : ",") n
+        }
+        return out
+    }
+    for useResolver in [true, false] {
+        Taskbar.UseResolver := useResolver
+        o := Taskbar.Order(given)
+        ok := o.source = "read" && o.order.Length = want.Length
+        if ok
+            for i, h in want
+                ok := ok && o.order[i] = h
+        Check("L7 Taskbar.Order " (useResolver ? "with" : "without") " the app resolver: buttons left to right, a combined button's windows in the order given"
+            , ok, {got: Names(o.order), want: Names(want), source: o.source, ms: o.ms})
+        ; the same windows given in another order: the buttons decide, only A2 and A swap
+        o := Taskbar.Order([guis["A"].Hwnd, guis["B"].Hwnd, guis["C"].Hwnd, guis["A2"].Hwnd])
+        Check("L7 Taskbar.Order " (useResolver ? "with" : "without") " the app resolver, other input order"
+            , Names(o.order) = "A,A2,B,C", {got: Names(o.order)})
+    }
+    Taskbar.UseResolver := true
+    ; (b) every ordinary window: each once, the read under 150 ms
     wins := []
     h := DllCall("GetTopWindow", "ptr", 0, "ptr")
     while h {
@@ -270,18 +328,49 @@ PartTaskbar() {
             wins.Push(h)
         h := DllCall("GetWindow", "ptr", h, "uint", 2, "ptr")
     }
-    for useResolver in [true, false] {
-        Taskbar.UseResolver := useResolver
-        t0 := QPC()
-        o := Taskbar.Order(wins)
-        desc := ""
-        for x in o.order {
-            try desc .= WinGetProcessName(x) " "
-            catch
-                desc .= Format("0x{:X}", x) " "
-        }
-        ; buttons left to right: each window's button index must not decrease along the order
-        Check("L7 Taskbar.Order " (useResolver ? "with" : "without") " the app resolver", o.source = "read" && o.ms < 150, {order: desc, ms: o.ms})
-    }
-    Taskbar.UseResolver := true
+    o := Taskbar.Order(wins)
+    seen := Map(), dup := false
+    for h in o.order
+        dup := dup || seen.Has(h), seen[h] := 1
+    all := !dup && o.order.Length = wins.Length
+    for h in wins
+        all := all && seen.Has(h)
+    Check("L7 Taskbar.Order of every ordinary window: each window once, under 150 ms", o.source = "read" && all && o.ms < 150
+        , {windows: wins.Length, got: o.order.Length, ms: o.ms})
+    ; (c) a fill that refuses its spot (6.3): the next candidate, also one meant for a spot further right that
+    ; is not placed yet; a spot already placed keeps its window
+    A := guis["A"].Hwnd, B := guis["B"].Hwnd, C := guis["C"].Hwnd
+    Spot(n) => {entry: n, state: "normal", hwnd: 0, how: "", result: "", moved: false}
+    s1 := Spot(1), s2 := Spot(2), used := Map(), queue := [A, B, C]
+    SnapSave._NextFill(s1, queue, used), SnapSave._NextFill(s2, queue, used)
+    Check("L11 model: two spots take the first two candidates", s1.hwnd = A && s2.hwnd = B, {got: Names([s1.hwnd, s2.hwnd])})
+    SnapSave._Refill(s1, [s1, s2], queue, used)
+    Check("L11 model: the left spot's fill refuses: it takes the right spot's, the right spot the next", s1.hwnd = B && s2.hwnd = C
+        , {got: Names([s1.hwnd, s2.hwnd])})
+    SnapSave._Refill(s1, [s1, s2], queue, used)
+    Check("L11 model: refuses again: the left spot takes the last one, the right spot is left empty", s1.hwnd = C && !s2.hwnd && s2.how = ""
+        , {got: Names([s1.hwnd, s2.hwnd])})
+    s1 := Spot(1), s2 := Spot(2), used := Map(), queue := [A, B, C]
+    SnapSave._NextFill(s1, queue, used), SnapSave._NextFill(s2, queue, used)
+    s2.result := {status: "exact"}
+    SnapSave._Refill(s1, [s1, s2], queue, used)
+    Check("L11 model: a spot already placed keeps its window", s1.hwnd = C && s2.hwnd = B, {got: Names([s1.hwnd, s2.hwnd])})
+    for k, g in guis
+        g.Destroy()
+}
+
+; PKEY_AppUserModel_ID of a window: the taskbar groups the window under this id
+SetWindowAppId(hwnd, id) {
+    iid := Taskbar._Guid("{886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99}")                        ; IPropertyStore
+    key := Taskbar._PKey("{9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3}", 5)
+    if DllCall("shell32\SHGetPropertyStoreForWindow", "ptr", hwnd, "ptr", iid, "ptr*", &ps := 0, "int") != 0 || !ps
+        return false
+    str := Buffer(StrLen(id) * 2 + 2, 0), StrPut(id, str, "UTF-16")
+    pv := Buffer(24, 0), NumPut("ushort", 31, pv, 0), NumPut("ptr", str.Ptr, pv, 8)              ; VT_LPWSTR
+    ok := false
+    try
+        ok := ComCall(6, ps, "ptr", key, "ptr", pv, "int") = 0 && ComCall(7, ps, "int") = 0     ; SetValue, Commit
+    finally
+        ObjRelease(ps)
+    return ok
 }

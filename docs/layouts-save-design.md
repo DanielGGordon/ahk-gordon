@@ -280,8 +280,9 @@ over the entries still unmatched and the live windows still unused:
 
 | Tier | `how` | A live window matches an entry when | Among several |
 | --- | --- | --- | --- |
-| 0 | `hwnd` | it has the entry's `hwnd` and `pid`, and the same exe and class | (at most one) |
-| 1 | `title` | same app, and the same title | same class first, then the higher live window |
+| 1a | `hwnd` | it is the same window (the entry's `hwnd` and `pid`, the same exe and class) and has the same title | (at most one) |
+| 1b | `title` | same app, and the same title | same class first, then the higher live window |
+| 1c | `hwnd` | it is the same window, with another title now | (at most one) |
 | 2 | `similar` | same app, and title similarity above 0 | pairs taken best first: higher similarity, then same class, then the earlier entry, then the higher live window |
 | 3 | `app` | same app | same class first, then the earlier entry, then the higher live window |
 
@@ -302,11 +303,15 @@ over the entries still unmatched and the live windows still unused:
   | `Untitled - Notepad` | `notes.txt - Notepad` | 2, 3 | 1 | 2/5 = 0.4 |
   | `Calculator` | `` (empty) | 1, 0 | 0 | 0 |
 
-Tier 0 is what makes the common case exact: save, move things around, bring them back, with the same
-windows still open. A browser window whose tab changed since the save, or two Explorer windows that both
-show another folder now, are still the same windows. Handles are reused by Windows after a window closes,
-hence the check of `pid`, exe and class; after a restart of Windows tier 0 finds nothing and the titles
-decide. Tiers 2 and 3 are Dan's "closest title" and "same app": a similarity of 0 still matches, last.
+The title decides first, as Dan asked ("by app name, title name"): two Explorer windows that swapped
+folders since the save go where their folders were, not where their handles were. Among several windows
+with the saved title the entry's own window wins (tier 1a), so two windows with one title each get their
+own place back. Tier 1c is what keeps the common case exact when a title changed: a browser window whose
+tab changed since the save is still the same window, and is found before any similar title. Handles are
+reused by Windows after a window closes, hence the check of `pid`, exe and class; after a restart of
+Windows tiers 1a and 1c find nothing and the titles decide. Tiers 2 and 3 are Dan's "closest title" and
+"same app": a similarity of 0 still matches, last. (Review fix: the build had the same window first, before
+the title, and so put a window back by its handle where another window now showed its saved title.)
 
 Tier 2 takes pairs best first over all entries at once, not entry by entry: with two VS Code windows saved
 as `main.ahk - ahk-gordon` and `index.ts - webapp`, and now showing `hotkeys.ahk - ahk-gordon` and
@@ -328,6 +333,11 @@ For each entry, the live monitor that stands for the entry's saved monitor, firs
 | `rect` | the same `rect` (Windows can renumber `\\.\DISPLAYn` after docking; the place on the desktop stays) |
 | `name` | the same `name` |
 | `primary` | none of these: the primary monitor |
+
+A live monitor whose `id` is known and differs from the saved monitor's known `id` is another monitor: the
+`name+rect`, `rect` and `name` rules pass it over. So when monitor B is unplugged and Windows moves monitor C
+into B's old place on the desktop, B's windows go to the primary, not onto C. (Review fix: the build let
+the rectangle rule take C.)
 
 Then the rectangle (`frame` or `restore`):
 
@@ -381,7 +391,12 @@ entry is not one: nothing of it was on the screen.
   takes the spot's state: on a normal spot its frame goes on the spot's rectangle; on a maximized spot it
   is maximized on that monitor.
 - A candidate that refuses to move (`busy`, `access-denied`) loses the spot to the next candidate, as a
-  refused window does in a multi-window layout.
+  refused window does in a multi-window layout. The spots are placed left to right, before the matched
+  windows, so a spot further right is not placed yet when one to its left loses its fill: the left spot
+  takes the right spot's candidate, the right spot the next one, and the last spot may be left empty
+  (`SnapSave._Refill`). A spot already placed keeps its window. Maximized spots are placed before the
+  normal ones; a normal spot's refusal does not take a maximized spot's window. (Review fix: the build gave
+  the left spot the next unreserved candidate, after the one the right spot held.)
 - **No candidate left**: the spot stays empty. That is counted and said in the tooltip.
 - A fill that cannot take the spot's size (its own minimum is larger, or it cannot be resized) is treated
   as in a snap: it keeps the size it insists on and is anchored by `Snap._Anchor` (left and top edge on
@@ -424,7 +439,9 @@ be moved" (`busy`). Its entry is not a blank spot: the window exists.
   the screen already starts with them in that order, nothing is touched. Otherwise each goes to the top of
   the normal band, the lowest entry first, with `SnapSplit._ToTop` (topmost, then not topmost: the only
   raise that works from a background process, and it gives always-on-top back to owned palettes; `design.md`
-  section 19). A window that is always-on-top now is left in its band. Whether a window was always-on-top
+  section 19). The window that gets the focus (below) is put first in that order, also when a window was
+  raised above it without activation before the save (review fix). A window that is always-on-top now is
+  left in its band. Whether a window was always-on-top
   when saved is not restored. A window that does not answer is not raised.
 - **Focus.** The live window of entry `active` (its match, or the fill of its spot) is activated at the
   end (`SetForegroundWindow`; `WinActivate` if that fails), unless it is minimized or does not answer. With
@@ -527,7 +544,10 @@ rules, the deferred re-check, and the same result object (`cell` = the rectangle
   edge is taken as it is, and only a window that cannot have the rectangle's size is pulled back.
 - `opts.square` (default true): true = corners, border and tracking as for any snap (`_Cosmetics`). False =
   the corners and the border are left as they are, the window is not tracked, and a window that was tracked
-  is un-snapped (`Snap.Unsnap`): it has left its cell.
+  is un-snapped (`Snap.Unsnap`): it has left its cell. The fit then also skips what only square corners
+  need: a bitmap-stretched window already on the rectangle is not searched for a size without the
+  transparent line of `design.md` section 8, so a correct frame is never moved by a pixel for corners that
+  stay round (review fix: the build passed `square` to `_Cosmetics` only).
 - `opts.activate` (default true): true = a minimized window is brought back active, as `ToCell` does.
   False = `SW_SHOWNOACTIVATE` and no `SetForegroundWindow`; `SnapSave` sets the focus once at the end.
 
@@ -568,8 +588,8 @@ work, dpi}`, sorted) and `Win32.MonitorOfRect(rect)`.
 | The picker panel open | closed by the key; never saved, matched or used |
 | A window open since the save, not in the arrangement | untouched, unless it is taken as a fill |
 | The same window in two or three slots | each slot stands alone |
-| Script restarted | slots come from the file; tier 0 still finds windows that stayed open |
-| Windows restarted | tier 0 finds nothing; titles and apps decide |
+| Script restarted | slots come from the file; tiers 1a and 1c still find windows that stayed open |
+| Windows restarted | tiers 1a and 1c find nothing; titles and apps decide |
 | Taskbar not readable (Windows 10, a replacement taskbar, Explorer restarting) | fills taken most recently used first; the tooltip says so |
 | Taskbar overflow (more buttons than fit) | the windows behind the `...` button have no button in the tree: they come after the visible ones, most recently used first |
 | Key held down | one save or restore per press |
@@ -832,7 +852,10 @@ at the same time, so the times below are on a loaded machine.
   thread can block). With Windows Terminal in front before the press the attached call worked every time
   (26 ms); with Paint in front it failed every time and `WinActivate` took 85 to 130 ms (its fallbacks;
   `SwitchToThisWindow` was tried in between and did not help). The log line says which way it went
-  (`focus`: `set`, `attached`, `activated`, `failed`, `had`, `none`).
+  (`focus`: `attached`, `activated`, `failed`, `had`, `none`). The fix round dropped the plain call that came
+  first: when Windows refuses it, it flashes the window's taskbar button, and the button stayed red ("wants
+  attention") after the attached call had activated the window (README picture 4). The attached call is
+  now the first try.
 - **`ToRect` with `activate: false` (8).** Windows activated windows brought back from minimized with
   `SW_SHOWNOACTIVATE` in some runs (every one of eight apps in two runs of `save-test.ahk torect`, at D1 and
   at D4) and in none of others, with nothing different in the calls. `_Place` now notes the foreground
@@ -860,7 +883,7 @@ at the same time, so the times below are on a loaded machine.
 - **The log (6.6)** has two more fields: `stages` (ms since the start of the restore at each step: `windows`,
   `matched`, `filled` when the taskbar was read, `prestaged`, `placed`, `waited`, `stacked`, `focus`) and
   `focus`. `moved` is true for a window that `Snap.Prestage` moved too, not only for one `ToRect` moved.
-- **Tier 1 among several (6.1)**: the first live window in stacking order with the same title wins, unless a
+- **Tier 1b among several (6.1)**: the first live window in stacking order with the same title wins, unless a
   later one also has the same class and the first does not.
 
 ### Measured
@@ -932,3 +955,29 @@ once with this branch and twice with `main`. `Snap.ToCell`'s path is unchanged a
 test, and `main`'s library fails the same way on the same machine, so these are the loaded VM, not the
 change; a clean D1 run of the older tests on an idle VM was not obtained on this day.
 
+
+## 18. Review fix round
+
+A code review and a review of the README's pictures; each code finding was checked against the code first.
+
+| Finding | Change |
+| --- | --- |
+| `square: false` reached `_Cosmetics` only; `_Fit` still searched a bitmap-stretched window's size for square corners and could move an exact frame by a pixel | `_Place` puts `square` into the context; the line check in `_Fit` and `_VirtualSearch` apply only when it is true (section 8) |
+| The same window (by handle) came before the exact title: two Explorer windows that swapped folders went back by handle | tiers 1a, 1b, 1c of 6.1: the title first, the window's own handle preferred among equal titles, the handle alone after |
+| The name and rectangle rules of `MapMonitor` took a monitor whose known hardware id differs from the saved one | such a monitor is passed over (6.2) |
+| A minimized window's restore rectangle (workspace coordinates) was looked up as desktop coordinates to find its monitor | the monitor is found again with the guessed monitor's work-area offset (section 5, `_Entry`) |
+| The restacking could put a window above the one that gets the focus | the focused window goes first in the stacking order (6.5) |
+| A refused fill handed its spot to the next unreserved candidate, after the one a spot to its right held | `_Refill`, spots placed left to right (6.3) |
+| `save-test.ahk taskbar` never checked the order | four windows with app ids of their own in a known button order; the order is checked with and without the resolver, in two input orders; `_Refill` checked as a model |
+
+Pictures: Notepad (a blank tab) instead of Edge, whose test profile had a second taskbar button; the windows
+spread so that each can be told apart, with some wallpaper showing; activated by clicks; the pointer out of
+the picture; no OneDrive reminder. A refused `SetForegroundWindow` leaves the taskbar button red after the
+window is activated by another call: the restore now tries the attached call first (17, *Focus*), and the
+harness avoids `WinActivate` for the pictures. Calculator, opened in the background by `apps.ahk`, still
+started with a red button now and then; the pictures were taken in a run where it had none.
+
+Measured after the fix round, D1, idle VM: `test/run-all.sh D1` passed every step except one check of
+`picker-keys.ahk` (P8, a hover read on the neighbouring cell after 948 ms; the frame was exact), which passed
+when the step was run again; `save-keys.ahk all` worst 202.5 ms, median 126.7 ms over 10 restores;
+`save-test.ahk` 63 and 64 checks, no failure. Not run again: D4.
