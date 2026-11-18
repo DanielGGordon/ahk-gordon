@@ -200,10 +200,59 @@ class Snap {
         return res
     }
 
+    ; Put a window's visible frame on a rectangle of physical desktop pixels ({l, t, r, b}, as Win32.LTRB
+    ; makes): ToCell from step 3 on, with the rectangle in the place of the cell (docs/layouts-save-design.md
+    ; section 8). The monitor is the one the rectangle is on; the bounds that stand for the work area in the
+    ; anchor rule are that monitor's work area, widened to include the rectangle when it is not inside it, so
+    ; a rectangle that hangs over the screen's edge is taken as it is. opts:
+    ;   square    true (default): corners, border and tracking as for any snap. false: corners and border
+    ;             are left alone, the window is not tracked, and a window that was tracked is un-snapped.
+    ;   activate  true (default): a minimized window comes back active, as with ToCell. false: it comes back
+    ;             without activation (SW_SHOWNOACTIVATE) and nothing is brought to the foreground.
+    ; Returns the same result object as ToCell, with cell = the rectangle and grid = "rect".
+    static ToRect(rect, win := "A", opts := "") {
+        t0 := Win32.QPC()
+        if !IsObject(rect)
+            throw ValueError("ToRect needs a rectangle {l, t, r, b}", -1)
+        cell := Win32.LTRB(rect.l, rect.t, rect.r, rect.b)
+        if cell.w <= 0 || cell.h <= 0
+            throw ValueError("empty rectangle " Win32.RectStr(cell), -1)
+        square := !IsObject(opts) || !opts.HasOwnProp("square") || opts.square
+        activate := !IsObject(opts) || !opts.HasOwnProp("activate") || opts.activate
+        res := {ok: false, status: "", reason: "", hwnd: 0, cell: "", frame: "", err: "", ms: 0, moves: 0
+            , forced: false, late: false, miss: false, corners: "", grid: "rect", t0: t0}
+        Snap._MaskMenu()
+        prevCritical := A_IsCritical
+        Critical("On")
+        old := Win32.EnterPhysical()
+        ctx := 0
+        try {
+            Snap._Sweep()
+            ctx := Snap._Place(res, 0, 0, 0, 0, 0, 0, win, 0, {rect: cell, activate: activate, square: square})
+            if res.status != "refused" {
+                if square
+                    res.corners := Snap._Cosmetics(res.hwnd, res.frame, ctx)
+                else {
+                    Snap.Unsnap(res.hwnd)
+                    res.corners := "unchanged"
+                }
+                Snap._ScheduleRecheck(res, ctx)
+            }
+        } finally {
+            Win32.LeavePhysical(old)
+            Critical(prevCritical)
+        }
+        Snap._Report(res)
+        return res
+    }
+
+    ; The bounds of a rectangle job: the work area, widened to include the rectangle (ToRect)
+    static _Bounds(work, rect) => Win32.LTRB(Min(work.l, rect.l), Min(work.t, rect.t), Max(work.r, rect.r), Max(work.b, rect.b))
+
     ; Several windows at once (lib\snap-split.ahk, docs/design.md section 19). A window answers a move only
     ; after it has laid itself out at the new size, so moving six windows one after the other takes the sum
     ; of six apps' layout times. Prestage sends every window of `jobs` ([{hwnd, cols, rows, col, row, colSpan,
-    ; rowSpan}]) the move ToCell would make first, without waiting for the app (WPF_ASYNCWINDOWPLACEMENT,
+    ; rowSpan}], or {hwnd, rect} for a rectangle of ToRect) the move ToCell would make first, without waiting for the app (WPF_ASYNCWINDOWPLACEMENT,
     ; SWP_ASYNCWINDOWPOS), so the apps lay themselves out side by side, and waits until each one has carried
     ; its move out (at most waitMs in all). A second round goes to the windows not yet on their cells: a
     ; window's invisible borders change when it leaves maximized, and a window that refused its size (its own
@@ -225,9 +274,17 @@ class Snap {
                 ; sent to it now would be carried out whenever it answers again, after everything else.
                 if !DllCall("SendMessageTimeoutW", "ptr", h, "uint", 0, "ptr", 0, "ptr", 0, "uint", 2, "uint", 30, "ptr*", &reply := 0, "ptr")
                     continue
-                m := monitor ? Win32.MonitorByNumber(monitor) : Win32.MonitorInfo(Win32.MonitorOfWindow(h))
+                if j.HasOwnProp("rect") {                 ; a rectangle job (ToRect): its rectangle's monitor
+                    cell := Win32.LTRB(j.rect.l, j.rect.t, j.rect.r, j.rect.b)
+                    m := Win32.MonitorInfo(Win32.MonitorOfRect(cell))
+                    bounds := Snap._Bounds(m.work, cell)
+                } else {
+                    m := monitor ? Win32.MonitorByNumber(monitor) : Win32.MonitorInfo(Win32.MonitorOfWindow(h))
+                    cell := Snap.CellRect(m.work, j.cols, j.rows, j.col, j.row, j.colSpan, j.rowSpan)
+                    bounds := m.work
+                }
                 style := Win32.Style(h)
-                st.Push({h: h, m: m, cell: Snap.CellRect(m.work, j.cols, j.rows, j.col, j.row, j.colSpan, j.rowSpan)
+                st.Push({h: h, m: m, cell: cell, bounds: bounds
                     , sizable: (style & 0x40000) != 0, ex: Win32.ExStyle(h), fw: 0, fh: 0, sureW: false, sureH: false, leaving: false, restore: false})
             }
             t0 := Win32.QPC()
@@ -238,7 +295,7 @@ class Snap {
                     if !rc
                         continue
                     if Win32.IsZoomed(h) || Win32.IsArranged(h) {
-                        wp := Snap._LeavePlacement(h, s.cell, s.m, s.sizable, false, Win32.IsZoomed(h), s.ex, &req)
+                        wp := Snap._LeavePlacement(h, s.cell, s.m, s.sizable, false, Win32.IsZoomed(h), s.ex, &req, s.bounds)
                         NumPut("uint", 4, wp, 4)                                  ; WPF_ASYNCWINDOWPLACEMENT
                         if !Snap.Animate
                             Win32.DwmSetInt(h, 3, 1)                              ; DWMWA_TRANSITIONS_FORCEDISABLED
@@ -249,7 +306,7 @@ class Snap {
                         ; the cell's size, at the place where the anchor rule puts the size the window kept in
                         ; the round before (if it kept one): a window held by its minimum then lands there
                         fr := Snap._ReadFrame(h, rc), ins := Win32.Insets(rc, fr)
-                        p := Snap._Anchor(s.cell, Max(s.cell.w, s.fw), Max(s.cell.h, s.fh), s.m.work)
+                        p := Snap._Anchor(s.cell, Max(s.cell.w, s.fw), Max(s.cell.h, s.fh), s.bounds)
                         req := Win32.LTRB(p.x - ins.l, p.y - ins.t, p.x + s.cell.w + ins.r, p.y + s.cell.h + ins.b)
                         if Win32.RectEq(rc, req)
                             continue
@@ -347,8 +404,10 @@ class Snap {
 
     ; ================================================================ the algorithm
 
-    ; Steps 3 to 10. Fills `res`; returns the context the deferred re-check needs.
-    static _Place(res, cols, rows, col, row, colSpan, rowSpan, win, monitor) {
+    ; Steps 3 to 10. Fills `res`; returns the context the deferred re-check needs. R = {rect, activate, square}:
+    ; the rectangle of ToRect in the place of the grid cell (and its monitor in the place of `monitor`);
+    ; square = false: the corners stay round, so the fit does not look for a size that square corners need.
+    static _Place(res, cols, rows, col, row, colSpan, rowSpan, win, monitor, R := "") {
         ; step 3: resolve and check
         hwnd := 0
         if IsInteger(win)
@@ -365,19 +424,27 @@ class Snap {
         if !DllCall("SendMessageTimeoutW", "ptr", hwnd, "uint", 0, "ptr", 0, "ptr", 0, "uint", 2, "uint", 200, "ptr*", &reply := 0, "ptr")
             return Snap._Refuse(res, "busy")
         ; step 5: monitor and work area
-        m := monitor ? Win32.MonitorByNumber(monitor) : Win32.MonitorInfo(Win32.MonitorOfWindow(hwnd))
-        work := m.work
-        ; step 6: the cell, from shared edges
-        cell := Snap.CellRect(work, cols, rows, col, row, colSpan, rowSpan)
+        activate := true, square := true
+        if IsObject(R) {
+            cell := R.rect, activate := R.activate, square := R.square
+            m := Win32.MonitorInfo(Win32.MonitorOfRect(cell))
+            work := Snap._Bounds(m.work, cell)
+        } else {
+            m := monitor ? Win32.MonitorByNumber(monitor) : Win32.MonitorInfo(Win32.MonitorOfWindow(hwnd))
+            work := m.work
+            ; step 6: the cell, from shared edges
+            cell := Snap.CellRect(work, cols, rows, col, row, colSpan, rowSpan)
+        }
         res.cell := cell
         ; step 7: state
         style := Win32.Style(hwnd), ex := Win32.ExStyle(hwnd)
         sizable := (style & 0x40000) != 0
         iconic := Win32.IsIconic(hwnd), zoomed := Win32.IsZoomed(hwnd), arranged := Win32.IsArranged(hwnd)
-        ctx := {hwnd: hwnd, cell: cell, work: work, mon: m.mon, hmon: m.hmon, sizable: sizable}
+        ctx := {hwnd: hwnd, cell: cell, work: work, mon: m.mon, hmon: m.hmon, sizable: sizable, square: square}
         ; step 8: leave minimized, maximized and arranged in one call
+        fg0 := iconic && !activate ? DllCall("GetForegroundWindow", "ptr") : 0
         if iconic || zoomed || arranged {
-            wp := Snap._LeavePlacement(hwnd, cell, m, sizable, iconic, zoomed, ex)
+            wp := Snap._LeavePlacement(hwnd, cell, m, sizable, iconic, zoomed, ex, , work, activate)
             if !Snap.Animate
                 Win32.DwmSetInt(hwnd, 3, 1)                       ; DWMWA_TRANSITIONS_FORCEDISABLED
             ok := Win32.SetPlacement(hwnd, wp)
@@ -389,18 +456,24 @@ class Snap {
                 return Snap._Refuse(res, "access-denied")
             ; SW_SHOWNORMAL activates, except tool windows (measured: a minimized +ToolWindow Gui came
             ; back inactive, behind other windows). A window the user brings back must be in front.
-            if iconic && DllCall("GetForegroundWindow", "ptr") != hwnd
+            if iconic && activate && DllCall("GetForegroundWindow", "ptr") != hwnd
                 DllCall("SetForegroundWindow", "ptr", hwnd)
         }
         ; steps 9 and 10
         Snap._Fit(res, ctx)
+        ; activate = false: Windows still activated some windows brought back from minimized with
+        ; SW_SHOWNOACTIVATE (measured on the VM: every app in some runs, none in others); the focus goes back
+        if fg0 && fg0 != hwnd && DllCall("GetForegroundWindow", "ptr") = hwnd && Win32.IsWindow(fg0)
+            DllCall("SetForegroundWindow", "ptr", fg0)
         return ctx
     }
 
     ; Step 8's WINDOWPLACEMENT: normal state (SW_SHOWNORMAL for a minimized window, which activates it, else
-    ; SW_SHOWNOACTIVATE) with the restore rectangle on the cell, from the insets measured now.
-    static _LeavePlacement(hwnd, cell, m, sizable, iconic, zoomed, ex, &req := "") {
-        work := m.work
+    ; SW_SHOWNOACTIVATE) with the restore rectangle on the cell, from the insets measured now. bounds: what
+    ; stands for the work area in the anchor rule ("" = m.work; ToRect widens it); activate = false: a
+    ; minimized window comes back with SW_SHOWNOACTIVATE too.
+    static _LeavePlacement(hwnd, cell, m, sizable, iconic, zoomed, ex, &req := "", bounds := "", activate := true) {
+        work := IsObject(bounds) ? bounds : m.work
         if iconic
             ins := {l: 0, t: 0, r: 0, b: 0}
         else {
@@ -417,7 +490,7 @@ class Snap {
         wp := Win32.GetPlacement(hwnd)
         dx := 0, dy := 0
         if !(ex & 0x80)                                       ; workspace coordinates unless WS_EX_TOOLWINDOW
-            dx := work.l - m.mon.l, dy := work.t - m.mon.t
+            dx := m.work.l - m.mon.l, dy := m.work.t - m.mon.t
         if sizable {
             l := cell.l - ins.l, t := cell.t - ins.t, r := cell.r + ins.r, b := cell.b + ins.b
         } else {
@@ -426,7 +499,7 @@ class Snap {
             l := p.x - ins.l, t := p.y - ins.t, r := l + ow, b := t + oh
         }
         NumPut("uint", 0, wp, 4)
-        NumPut("uint", iconic ? 1 : 4, wp, 8)                 ; SW_SHOWNORMAL (activates) / SW_SHOWNOACTIVATE
+        NumPut("uint", iconic && activate ? 1 : 4, wp, 8)     ; SW_SHOWNORMAL (activates) / SW_SHOWNOACTIVATE
         NumPut("int", l - dx, "int", t - dy, "int", r - dx, "int", b - dy, wp, 28)
         req := Win32.LTRB(l, t, r, b)
         return wp
@@ -478,7 +551,7 @@ class Snap {
         ctx.shrunk := shrunk
         ; a stretched window on its cell whose size would leave a transparent line under square corners
         ; (section 8) still goes through the search, which looks for a size without that line
-        lineOnCell := virt && Snap.SquareCorners && Win32.RectEq(fr, cell) && Snap._LineClasses(hwnd, ctx.hmon)
+        lineOnCell := virt && Snap.SquareCorners && (!ctx.HasOwnProp("square") || ctx.square) && Win32.RectEq(fr, cell) && Snap._LineClasses(hwnd, ctx.hmon)
             && Snap._SquareLeavesLine(hwnd, ctx.hmon)
         if Win32.RectEq(fr, cell) && !lineOnCell {
             res.status := "exact"
@@ -678,7 +751,7 @@ class Snap {
     static _VirtualSearch(res, ctx, ins0, lastReq) {
         D := [[0, 0], [0, 1], [-1, 0], [-1, 1], [1, 0], [0, -1], [1, 1], [-1, -1], [1, -1]]
         hwnd := ctx.hwnd, cell := ctx.cell, work := ctx.work
-        lineAware := Snap.SquareCorners && Snap._LineClasses(hwnd, ctx.hmon)
+        lineAware := Snap.SquareCorners && (!ctx.HasOwnProp("square") || ctx.square) && Snap._LineClasses(hwnd, ctx.hmon)
         if lineAware || ctx.shrunk {
             ; requests 2 px wider too: some cells have no size within 1 px that avoids the line, and a shrunk
             ; window whose rect crosses the monitor edge cannot take every width there (fix round 3)
@@ -1017,6 +1090,8 @@ class Snap {
 
 SnapToCell(cols, rows, col, row, colSpan := 1, rowSpan := 1, win := "A", monitor := 0) => Snap.ToCell(cols, rows, col, row, colSpan, rowSpan, win, monitor)
 SnapLayout(name, win := "A", monitor := 0) => Snap.Layout(name, win, monitor)
+; the visible frame on a rectangle of physical desktop pixels (left, top, width, height)
+SnapToRect(l, t, w, h, win := "A") => Snap.ToRect(Win32.LTRB(l, t, l + w, t + h), win)
 
 SnapLeftHalf(win := "A") => Snap.Layout("LeftHalf", win)
 SnapRightHalf(win := "A") => Snap.Layout("RightHalf", win)

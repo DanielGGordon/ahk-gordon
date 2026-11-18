@@ -15,4 +15,5 @@ if UseUiAccess && !InStr(A_AhkPath, "_UIA") && !A_Args.Length {
 #Include lib\snap.ahk
 #Include lib\snap-picker.ahk
 #Include lib\snap-split.ahk
+#Include lib\snap-save.ahk
 #Include hotkeys.ahk

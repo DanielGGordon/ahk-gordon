@@ -15,6 +15,8 @@
 # the closed panel never keeps the keyboard focus), and D4-live: main.ahk started at 100%, the scale switched to
 # 150% under it, then the panel's pixels and the clicks again (picker-keys.ahk pixels,tiles).
 # The multi-window layouts (docs/design.md section 19): split-keys.ahk all at D1 and D4 through main.ahk.
+# The saved arrangements (docs/layouts-save-design.md section 13): save-test.ahk model,file,taskbar at D1 and
+# torect at D1 and D4 (in process); save-keys.ahk all at D1 and D4 (the real F-keys through main.ahk).
 # Output: test/artifacts/run-<stamp>/<display>.jsonl plus the screenshots of every measured layout.
 # The display goes back to 1280x800 at 100% at the end. Exit code 1 if anything failed.
 # Needs the VM up (`winvm up`); never shuts it down.
@@ -103,6 +105,12 @@ for d in $DISPLAYS; do
     step "$d-picker-gdi" "$d-picker.jsonl" picker-test.ahk gdi
   fi
   if [ "$d" = D1 ]; then
+    step "$d-save-model" "$d-save.jsonl" save-test.ahk model,file,taskbar
+  fi
+  if [ "$d" = D1 ] || [ "$d" = D4 ]; then
+    step "$d-save-torect" "$d-save.jsonl" save-test.ahk torect
+  fi
+  if [ "$d" = D1 ]; then
     step "$d-21" "$d.jsonl" snap-test.ahk 21 display=D1
     step "$d-21b" "$d.jsonl" snap-test.ahk 21b display=D1
   fi
@@ -116,6 +124,10 @@ for d in $DISPLAYS; do
     step "$d-picker-keys" "$d-picker.jsonl" picker-keys.ahk all regedit notepad explorer
     # the multi-window layouts (Ctrl+Win+Alt+1..6) through the same main.ahk; its last part restarts main.ahk
     step "$d-split" "$d-split.jsonl" split-keys.ahk all "tag=$d"
+    # the saved arrangements: main.ahk started again with its logs (split-keys' last part restarted it without
+    # SNAP_SAVE_LOG / SNAP_SAVE_FILE)
+    ./vm.sh main >/dev/null; sleep 3
+    step "$d-save-keys" "$d-save.jsonl" save-keys.ahk all "tag=$d"
     ./vm.sh main-stop >/dev/null 2>&1
   fi
   ./vm.sh pullout "${OUT#artifacts/}/$d" >/dev/null 2>&1 || true

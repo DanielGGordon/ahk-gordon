@@ -62,3 +62,18 @@ SnapSplitBind(SnapModifier, SnapSplitKeys)
 SnapPicker.Theme := "auto"            ; "auto" follows Windows' app theme; "light" or "dark" forces one
 SnapPickerKey := "Space"              ; with SnapModifier: Ctrl+Win+Alt+Space opens the picker
 SnapPickerBind(SnapModifier, SnapPickerKey, SnapKeys)
+
+; ---- saved arrangements ----------------------------------------------------
+; Save where every window is (three slots) and bring them all back (docs/layouts-save-design.md).
+; A window that is closed now leaves a spot, filled with the leftmost taskbar window not already placed.
+SnapSave.File := A_ScriptDir "\saved-arrangements.ini"    ; the three slots, as text you can read
+SnapSaveKeys := [
+    ; key       action      slot
+    ["F1",      "restore",  1],               ; F1 F2 F3 bring back
+    ["F2",      "restore",  2],
+    ["F3",      "restore",  3],
+    ["F5",      "save",     1],               ; F5 F6 F7 save: one key gap away from F1 F2 F3
+    ["F6",      "save",     2],
+    ["F7",      "save",     3],
+]
+SnapSaveBind(SnapModifier, SnapSaveKeys)
