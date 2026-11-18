@@ -441,6 +441,7 @@ class Snap {
         iconic := Win32.IsIconic(hwnd), zoomed := Win32.IsZoomed(hwnd), arranged := Win32.IsArranged(hwnd)
         ctx := {hwnd: hwnd, cell: cell, work: work, mon: m.mon, hmon: m.hmon, sizable: sizable}
         ; step 8: leave minimized, maximized and arranged in one call
+        fg0 := iconic && !activate ? DllCall("GetForegroundWindow", "ptr") : 0
         if iconic || zoomed || arranged {
             wp := Snap._LeavePlacement(hwnd, cell, m, sizable, iconic, zoomed, ex, , work, activate)
             if !Snap.Animate
@@ -459,6 +460,10 @@ class Snap {
         }
         ; steps 9 and 10
         Snap._Fit(res, ctx)
+        ; activate = false: Windows still activated some windows brought back from minimized with
+        ; SW_SHOWNOACTIVATE (measured on the VM: every app in some runs, none in others); the focus goes back
+        if fg0 && fg0 != hwnd && DllCall("GetForegroundWindow", "ptr") = hwnd && Win32.IsWindow(fg0)
+            DllCall("SetForegroundWindow", "ptr", fg0)
         return ctx
     }
 

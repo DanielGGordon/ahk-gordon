@@ -169,7 +169,7 @@ class SnapSave {
         if !IsInteger(slot) || slot < 1 || slot > this.Slots
             throw ValueError("no slot " slot, -1)
         res := {action: "restore", slot: slot, status: "", ms: 0, taskbar: "not-needed", taskbarMs: 0, matched: 0, filled: 0
-            , empty: 0, stuck: 0, entries: 0, active: 0, focus: "", stages: "", windows: []}
+            , empty: 0, stuck: 0, entries: 0, active: 0, focus: "", raised: 0, stages: "", windows: []}
         prevCritical := A_IsCritical
         Critical("On")
         old := Win32.EnterPhysical()
@@ -333,21 +333,15 @@ class SnapSave {
                 res.empty++
         }
         res.status := res.matched + res.filled + res.stuck ? "done" : "none"
-        ; 6.5 stacking: the restored windows in the entries' order, entry 1 on top, above every other window
+        ; 6.5 the restored windows in the entries' order, entry 1 on top, above every other window
         seq := []
         for it in items
             if it.hwnd && this._St(it) != "refused" && it.state != "minimized" && !(Win32.ExStyle(it.hwnd) & 0x8)
                 seq.Push(it.hwnd)
-        if seq.Length {
-            vs := Win32.LTRB(SysGet(76), SysGet(77), SysGet(76) + SysGet(78), SysGet(77) + SysGet(79))   ; the virtual screen
-            if !SnapSplit._Stacked(seq, vs) {
-                i := seq.Length
-                while i >= 1
-                    SnapSplit._ToTop(seq[i--])
-            }
-        }
-        Stage("stacked")
-        ; focus: the window of the entry that had it
+        ; focus first: the window of the entry that had it. An activation (WinActivate's fallbacks above all)
+        ; may reorder windows, so the stacking comes after it and is checked once more (measured on the VM:
+        ; with the focus set last, a window that had the focus before the press ended up second from the top
+        ; in one of eight round trips)
         want := 0
         if A.active >= 1 && A.active <= items.Length {
             it := items[A.active]
@@ -372,16 +366,29 @@ class SnapSave {
             }
         } else
             res.focus := want ? "had" : "none"
-        res.active := want
         Stage("focus")
+        if seq.Length {
+            vs := Win32.LTRB(SysGet(76), SysGet(77), SysGet(76) + SysGet(78), SysGet(77) + SysGet(79))   ; the virtual screen
+            loop 2 {
+                if SnapSplit._Stacked(seq, vs)
+                    break
+                i := seq.Length
+                while i >= 1
+                    SnapSplit._ToTop(seq[i--])
+                res.raised++
+            }
+        }
+        Stage("stacked")
+        res.active := want
         for it in items
             res.windows.Push({entry: it.entry, hwnd: it.hwnd, how: it.how, state: it.state, monitor: it.monitor, target: it.target
                 , moved: it.moved, result: it.result})
     }
 
-    ; SetForegroundWindow with this thread's input attached to the foreground window's thread, which Windows
-    ; allows where a plain call from a background process is refused (measured on the VM: the plain call
-    ; failed after every restore; WinActivate, which ends up doing this after its own waits, took 83 ms).
+    ; SetForegroundWindow with this thread's and the target's input attached to the foreground window's
+    ; thread, which Windows often allows where a plain call from a background process is refused (measured on
+    ; the VM: the plain call failed after every restore; this worked in 26 ms with Windows Terminal in front,
+    ; not with Paint in front, where WinActivate's further fallbacks took 85 to 130 ms; docs section 17).
     ; Not when the foreground window does not answer: attaching to a hung thread can block.
     static _ForegroundAttached(want) {
         fgw := DllCall("GetForegroundWindow", "ptr")
@@ -928,7 +935,7 @@ class SnapSave {
         }
         return '{"action":"restore","slot":' res.slot ',"status":' Q(res.status) ',"ms":' res.ms ',"taskbar":' Q(res.taskbar)
             . ',"taskbarMs":' res.taskbarMs ',"entries":' res.entries ',"matched":' res.matched ',"filled":' res.filled ',"empty":' res.empty
-            . ',"stuck":' res.stuck ',"active":' QHwnd(res.active) ',"focus":' Q(res.focus) ',"stages":' Q(res.stages) ',"tooltip":' Q(this.Message(res)) ',"windows":[' w ']}'
+            . ',"stuck":' res.stuck ',"active":' QHwnd(res.active) ',"focus":' Q(res.focus) ',"raised":' res.raised ',"stages":' Q(res.stages) ',"tooltip":' Q(this.Message(res)) ',"windows":[' w ']}'
     }
 }
 
