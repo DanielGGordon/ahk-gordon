@@ -25,6 +25,10 @@
 ;              (the first minimized): the left spot gets the first, the other spot the second, the focus stays
 ;              on the saved active window, the others are untouched; then with one other window only: one spot
 ;              filled, one left empty
+;   hung       L18a  a window of the arrangement stops answering (stall.ahk) after the save: it is not moved,
+;              also not after it answers again; the others are restored; "1 window could not be moved"
+;   picker     L21  the picker panel open, then F5: the panel closes and is not saved; open again, then F1:
+;              the panel closes and the arrangement is restored
 ;   none       L13  every window closed: status none, tooltip "none of its windows are open"
 ;   shots      L25  the README's four pictures over the real wallpaper -> C:\ahk-gordon\out\arrangement-*.png
 ;
@@ -47,7 +51,7 @@ for a in A_Args
         for p in StrSplit(a, ",")
             parts.Push(p)
 if !parts.Length || parts[1] = "all"
-    parts := ["empty", "roundtrip", "slots", "restart", "titles", "fill", "none"]
+    parts := ["empty", "roundtrip", "slots", "restart", "titles", "fill", "hung", "picker", "none"]
 
 FindMain()
 if !MAIN {
@@ -69,6 +73,8 @@ for part in parts {
             case "restart":   PartRestart()
             case "titles":    PartTitles()
             case "fill":      PartFill()
+            case "hung":      PartHung()
+            case "picker":    PartPicker()
             case "none":      PartNone()
             case "shots":     PartShots()
             default:          Check("unknown part " part, false)
@@ -783,6 +789,7 @@ PartRestart() {
         FindMain()
     } until MAIN && MAIN_PID != oldPid || A_TickCount - t0 > 8000
     Sleep(1500)
+    FindMain()
     Check("L16 setup: main.ahk restarted", MAIN && MAIN_PID != oldPid, {oldPid: oldPid, newPid: MAIN_PID})
     Scramble(w, w[5])
     hows := ""
@@ -899,6 +906,111 @@ PartNone() {
     tip := TipOf(r)
     Check("L13 none of its windows open: nothing to do, the tooltip says so", LogField(r.log, "status") = "none"
         && tip = "Arrangement 3: none of its windows are open", {tooltip: tip, log: SubStr(r.log, 1, 200)})
+}
+
+; a window of the arrangement stops answering (stall.ahk): it is not moved, also not after it answers again;
+; the others are restored; the tooltip counts it
+PartHung() {
+    w := Need(["notepad", "explorer"])
+    wa := WorkAreaOf().wa
+    Place(w[1], wa.l + 40, wa.t + 30, 600, 420), Place(w[2], wa.l + 500, wa.t + 200, 640, 450)
+    old := Map(), t0 := A_TickCount
+    loop {                                        ; a stall window of an earlier run still open: let it go first
+        old.Clear()
+        for e in ReadRegistry()
+            if e.kind = "stall"
+                old[e.hwnd] := 1
+        if !old.Count || A_TickCount - t0 > 20000
+            break
+        Sleep(200)
+    }
+    try FileDelete("C:\ahk-gordon\run\stall.started")
+    Run('"' A_AhkPath '" "' A_ScriptDir '\stall.ahk" linger=6000')
+    st := 0, t0 := A_TickCount
+    while !st && A_TickCount - t0 < 3000 {
+        for e in ReadRegistry()
+            if e.kind = "stall" && !old.Has(e.hwnd) && WinExist("ahk_id " e.hwnd)
+                st := e.hwnd
+        Sleep(10)
+    }
+    if !Check("L18 setup: stall window open", st)
+        return
+    Activate(w[1])
+    stack := Stacking(), saved := SnapAll(stack)
+    PressKey("F5"), Sleep(120)
+    ; moved while it still answers, so that a restore that moved it would show
+    DllCall("SetWindowPos", "ptr", st, "ptr", 0, "int", wa.l + 700, "int", wa.t + 380, "int", 0, "int", 0, "uint", 0x0015)
+    moved := Snapshot(st)
+    while !FileExist("C:\ahk-gordon\run\stall.started") && A_TickCount - t0 < 5000
+        Sleep(20)
+    Sleep(150)
+    hung := !DllCall("SendMessageTimeoutW", "ptr", st, "uint", 0, "ptr", 0, "ptr", 0, "uint", 2, "uint", 100, "ptr*", &dummy := 0, "ptr")
+    Check("L18 setup: saved while answering, then moved, now not answering", hung && Diff(saved[st], moved) != "" && FileExist(SAVEFILE))
+    Scramble([w[2], w[1]], w[2])
+    want := Map()
+    for h in stack
+        if h != st
+            want[h] := saved[h]
+    order := []
+    for h in stack
+        if h != st
+            order.Push(h)
+    hows := ""
+    for h in stack
+        hows .= (hows = "" ? "" : ",") "hwnd"
+    Restore("F1", "L18a a window that does not answer is not moved, the others are restored", want, order, [], w[1]
+        , "Arrangement 1: " (stack.Length - 1) " of " stack.Length " windows back in place`n1 window could not be moved", hows)
+    ; after the stall: it answers again and is still where it was moved to
+    while WinExist("ahk_id " st) && A_TickCount - t0 < 16000 && !DllCall("SendMessageTimeoutW", "ptr", st, "uint", 0, "ptr", 0, "ptr", 0, "uint", 2, "uint", 100, "ptr*", &dummy := 0, "ptr")
+        Sleep(100)
+    Sleep(600)
+    after := WinExist("ahk_id " st) ? Snapshot(st) : ""
+    Check("L18a the hung window was never moved (checked after it answers again)", IsObject(after) && Diff(moved, after) = ""
+        , {after: IsObject(after) ? RectStr(after.frame) : "closed", want: RectStr(moved.frame)})
+    while WinExist("ahk_id " st) && A_TickCount - t0 < 25000
+        Sleep(100)
+}
+
+; the picker panel open: a restore key closes it and restores; a save key closes it and never saves it
+PartPicker() {
+    FindMain()                                    ; after a restart of main.ahk its panel may be newer than MAIN
+    if !PANEL {
+        Check("L21 setup: the picker panel of main.ahk", false)
+        return
+    }
+    w := Need(["notepad", "explorer"])
+    wa := WorkAreaOf().wa
+    Place(w[1], wa.l + 60, wa.t + 40, 620, 430), Place(w[2], wa.l + 420, wa.t + 160, 660, 470)
+    Activate(w[2])
+    saved := SnapAll(w), stack := Stacking()
+    OpenPicker() {
+        SendLevel(1)
+        SendEvent("{Ctrl down}"), Sleep(15), SendEvent("{LWin down}"), Sleep(15), SendEvent("{Alt down}"), Sleep(15)
+        SendEvent("{Space down}{Space up}")
+        SendLevel(0)
+        SetTimer(ReleaseModifiers, -90)
+        t := QPC()
+        while QPC() - t < 1000 && !(DllCall("IsWindowVisible", "ptr", PANEL) && RectOf(PANEL).l > -20000)
+            Sleep(10)
+        Sleep(300)
+        return DllCall("GetForegroundWindow", "ptr") = PANEL
+    }
+    PanelOpen() => DllCall("IsWindowVisible", "ptr", PANEL) && RectOf(PANEL).l > -20000
+    Check("L21 setup: the panel is open and active (before F5)", OpenPicker())
+    r := PressWatch("F5", w, 500)
+    f := ReadSaveFile(), n := IsObject(f) && f.Has("slot 1") ? f["slot 1"].Get("windows", "") : ""
+    panelSaved := false
+    if IsObject(f)
+        loop Integer(n = "" ? 0 : n)
+            if f.Has("slot 1 window " A_Index) && f["slot 1 window " A_Index].Get("hwnd", "") = Hex(PANEL)
+                panelSaved := true
+    Check("L21 F5 with the panel open: the panel closes and is not saved", !PanelOpen() && n = stack.Length && !panelSaved
+        , {windows: n, want: stack.Length, panelSaved: panelSaved, tooltip: TipOf(r)})
+    Scramble(w, w[1])
+    Check("L21 setup: the panel is open and active (before F1)", OpenPicker())
+    Restore("F1", "L21 F1 with the panel open: the panel closes, the arrangement is restored", saved, stack, [], w[2]
+        , "Arrangement 1: all " stack.Length " windows back in place")
+    Check("L21 the panel is closed", !PanelOpen())
 }
 
 ; the README's pictures over the real wallpaper: saved, scrambled, restored, two apps closed and filled

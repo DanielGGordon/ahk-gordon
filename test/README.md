@@ -129,6 +129,8 @@ takes a desktop screenshot into `test/artifacts/` (git-ignored).
 | `picker-keys.ahk <parts> [kind...]` | The picker through a running `main.ahk` (`test/vm.sh main`), from another process: the real Ctrl+Win+Alt+Space (separate key events, Alt released 90 ms later, as a keyboard does), real clicks and keys. Parts: `pixels`, `tiles` (13 one-click tiles: the thumbnail's solid block read off the screen while hovered, the click, the frame exactly on the cell the block depicts, click to frame time), `grids` (15 two-click picks, Back by button and Backspace, double-click), `keys` (the arrow/Tab/Home/End/Enter/Space/Backspace/Esc sequences and all 28 layouts by keyboard), `close`, `hover`, `redirect` (a snap key with the panel open; Notepad's key tips), `refuse`, `states` (maximized, minimized then restored, Win+Left-arranged target), `timing` (30 openings: key to complete panel on screen), `focus` (P27: the closed panel never keeps the keyboard focus: Win then Esc with the panel open gives the focus back to the target, as the control without the panel does; with every test window minimized after an Esc or an "away" close the panel is not the active window and the picker key opens nothing); `all` (everything but `held`). Reads the picker's log (`SNAP_PICKER_LOG`). |
 | `split-keys.ahk <parts> [tag=Dn] [keys=1,2,...]` | The multi-window layouts (`lib\snap-split.ahk`, design section 19) through a running `main.ahk` (`test/vm.sh main`), from another process: the real Ctrl+Win+Alt+1..6 as a keyboard presses them. Parts: `layouts` (each key with its own app mix: decoys activated first, then the chosen windows in a known order; exactly those windows taken, each frame exactly on its place, nothing else moved, focus kept, the taken windows above the rest, nothing new on the screen, the two-backdrop gap count and screenshots; then the same key again, every window on by one place, and a third time for 25 / 50 / 25), `minimized`, `maximized`, `maxall` (six maximized windows: the slow case), `fewer` (three windows, the six-way key), `none` (everything minimized: no move, a tooltip), `picker` (the key with the picker panel open), `ontop` (an always-on-top window `main.ahk` never saw activated is not taken), `ontoprecent` (fix round 1: an always-on-top window used just before the active window is taken second, used before the last two third; the same key again rotates), `refused` (fix round 1: the active window stops answering, `stall.ahk`: it is refused, the next two recent windows fill both places, the focus stays on it; the same key again rotates the two; the hung window is never moved, checked again after it answers; answering and active, the same key takes it in the first place), `held` (fix round 1: three auto-repeat key-downs are one layout; a release and a new press while six maximized windows are being placed are a second, rotating press), `ownedtop` (fix round 1: an always-on-top palette owned by a window the press has to raise is still always on top afterwards), `frameless` (fix round 1: a frameless active window keeps the focus and stays above the placed windows when they are raised over the backdrop), `zorder` (`main.ahk` restarted, a window raised over the active one without activation is taken second); `all`. Time = key-down event to the last window's DWM frame on its final rectangle. Screenshots `C:\ahk-gordon\out\<tag>-split-<case>.png` and `-green.png`. Reads `main.ahk`'s layout log (`SNAP_SPLIT_LOG`). |
 | `lib/pickgeo.ahk` | The picker's geometry, order, labels, key hints and palette written out again from `docs/picker-design.md`, and a painter of the expected panel for the pixel comparisons. Shares no code with `lib\snap-picker.ahk`. |
+| `save-test.ahk model\|file\|torect\|taskbar\|all` | The saved arrangements in process (includes `lib\snap-save.ahk`, `docs/layouts-save-design.md` section 13). `model`: L1 to L3 (title similarity against the design's table, matching over a table of entries and live windows covering every tier, monitor mapping over made-up monitor lists, `MapRect` against the six rows of design section 6.2). `file`: L4 (three arrangements written and read back, Unicode titles, hand edits, no `version`, no file). `torect`: part of L5 (`Snap.ToRect` on eight apps at six rectangles, also past the screen's right edge, from maximized, and from minimized without activation while another window keeps the focus). `taskbar`: part of L7 (the buttons read, `Taskbar.Order` with and without the app resolver, under 150 ms). |
+| `save-keys.ahk <parts> [tag=Dn]` | The saved arrangements through a running `main.ahk` (`test/vm.sh main`), from another process: the real Ctrl+Win+Alt+F1..F3 and F5..F7 as a keyboard presses them. Parts: `empty` (L14), `roundtrip` (L8, L9, L9c: eight windows saved, the file checked against the harness's own reading, scrambled, two more windows opened, restored: 0 px frame error, states and restore rectangles, stacking, focus, the two others untouched, every match by handle; the same check against the scrambled frames must fail), `slots` (L15, L20: three arrangements, each restored; a held key restores once), `restart` (L16a), `titles` (L10: handles removed from the file, renamed windows), `fill` (L11, L12: closed apps' spots filled from the taskbar left to right; more spots than candidates), `hung` (L18a: a window of the arrangement stops answering after the save, `stall.ahk`: not moved, also not after it answers again; the others restored), `picker` (L21: F5 and F1 with the picker panel open), `none` (L13), `shots` (L25: the README's four pictures); `all` (everything but `shots`). Time = key-down event to the last change of any watched window's frame or state. Reads `main.ahk`'s log (`SNAP_SAVE_LOG`) and slot file (`SNAP_SAVE_FILE`), and the tooltip's text from `main.ahk`'s tooltip window (`TTM_GETTEXTW`). |
 | `taskbar-probe.ahk [tree \| time N]` | Design stage of the saved arrangements (`docs/layouts-save-design.md` section 12): reads the Windows 11 taskbar's buttons left to right through UI Automation (COM only) and prints which windows each button stands for and how it was found (`resolver`, `window-aumid`, `process-aumid`, `path`, `exe-name`), with the time of each part. `tree`: every UIA element under the taskbar. `time N`: N timed reads in one process. Not the library. |
 | `showprobe.ahk`, `dwmfloor.ahk` | Diagnostics of this VM's compositor: how long a pre-drawn popup takes to reach the screen after ShowWindow, an uncloak or a move from off the screen (`showprobe`); how long a repaint of a visible window takes to be seen by a screen grab (`dwmfloor`). |
 | `run-all.sh` | Host side: every display, every scenario, artifacts, exit code. |
@@ -185,6 +187,34 @@ not fail, a gap would.
 Not testable with synthetic keys: holding a layout key down (key repeat). AutoHotkey does not count keys
 sent by another program as physically held, so the guard that ignores key repeats lets every synthetic
 repeat through; a real keyboard was not tried.
+
+## The saved arrangements' tests
+
+`run-all.sh` runs `save-test.ahk model,file,taskbar` at D1, `save-test.ahk torect` at D1 and D4, and
+`save-keys.ahk all` at D1 and D4 through `main.ahk` started again with `SNAP_SAVE_LOG=C:\ahk-gordon\out\save.jsonl`
+and `SNAP_SAVE_FILE=C:\ahk-gordon\run\saved-arrangements.ini` (`test/vm.sh main` sets both). Output in
+`test/artifacts/run-<stamp>/<display>-save.jsonl`.
+
+The harness shares no code with the library: it walks the stacking order for the windows Alt+Tab would
+show, reads frames, states and restore rectangles itself, parses the slot file with its own reader and
+checks every frame against the one it read before the save. Each restore line carries the time from the
+key-down event to the last change of any watched window (`keyToLastWindowMs`), the library's own time
+(`inScriptMs`, which also covers stacking and focus), the match tier of every entry (`how`) and the tooltip.
+
+Windows of other threads on the shared VM (a Windows Terminal running a dev server, an Electron app, a
+firewall prompt) would be saved, restored and taken as fills. `save-keys.ahk` hides them for the run
+(`SW_HIDE`; their programs keep running), lists them in its first output line and in
+`C:\ahk-gordon\run\save-keys-hidden.txt`, and shows them again at the end, also when it stops on an error.
+The firewall prompt lives in a window band that `WinGetList` does not list; it is found with
+`WindowFromPoint` and is never answered.
+
+The `shots` part makes the README's pictures over the real wallpaper: `C:\ahk-gordon\out\arrangement-*.png`,
+copied to `docs/screenshots/` by hand after looking at them.
+
+Not tested here: two real monitors (the monitor rules are tested with made-up monitor lists in `model`),
+a taskbar on another edge, taskbar overflow, "never combine", a non-elevated script with elevated windows,
+a fill candidate that does not answer (L18b), fills that cannot take their spot's size (L19), the display
+changed between save and restore (L23).
 
 ## The gap test (how to see a one-pixel gap)
 
@@ -253,3 +283,15 @@ thousands of gap pixels; a compensated run of windows that fit their cells must 
   Minimize it first.
 - Each `BitBlt` from the screen waits for a DWM frame (about 16 ms). Grab one rectangle per sample, not
   four.
+- More name collisions (saved arrangements): a class's property and method may not differ only in case
+  (`static _uia` and `static _Uia()`: "Property is read-only"), and a nested function may not share a name
+  with a local variable (`R()` and `r`, `Pid()` and `pid`, `Rc()` and a loop variable `rc`).
+- A ` ;` inside a quoted string starts a comment in AutoHotkey: the rest of the line is gone.
+- `WinActivate` from `main.ahk` waits `A_WinDelay` (100 ms) after activating; a restore sets `SetWinDelay(-1)`
+  for its own thread. Plain `SetForegroundWindow` from `main.ahk` after a synthetic hotkey failed every
+  time; with its input attached to the foreground window's thread and the target's, it worked (26 ms).
+- An AutoHotkey tooltip has no window text: `WinGetTitle` and `WinGetText` return "". `save-keys.ahk` reads
+  it with `TTM_ENUMTOOLSW` and `TTM_GETTEXTW` through memory allocated in `main.ahk`'s process.
+- `apps.ahk open terminal` opens its window inside the Windows Terminal process another thread may already
+  run, and `apps.ahk close` kills stragglers by process id. The saved-arrangement tests do not use the
+  `terminal` kind.

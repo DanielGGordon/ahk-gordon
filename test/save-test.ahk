@@ -197,7 +197,7 @@ PartFile() {
 ; ================================================================ L5 (part)
 
 PartToRect() {
-    kinds := ["notepad", "explorer", "conhost", "regedit", "vscode", "terminal", "edge", "calc"]
+    kinds := ["notepad", "explorer", "conhost", "regedit", "vscode", "win32", "edge", "calc"]      ; no terminal: its window opens in a Windows Terminal process other threads on the VM may share
     have := Map()
     for e in ReadRegistry()
         have[e.kind] := e.hwnd
