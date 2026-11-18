@@ -105,14 +105,14 @@ class ShortcutEditor {
     static DIP := {PAD: 16, INTRO_H: 20, INTRO_GAP: 10, LIST_W: 528, LINE: 1, LINE_H: 28, LIST_LINES: 14, BAR_W: 3
         , COL_LABEL: 14, COL_GROUP: 8, COL_KEYS: 230, STATE_W: 84, STATE_GAP: 8, SB_AREA: 14, SB_W: 6, SB_MIN: 24, RING: 2
         , FOOT_GAP: 12, FOOT_PAD: 8, TEXT_H: 20, HINT_GAP: 12, BTN_GAP_TOP: 12, BTN_H: 30, BTN_PAD: 14, BTN_MIN: 76
-        , BTN_GAP: 8, PAD_BOTTOM: 16, CARD_W: 420, CARD_H: 230, CARD_PAD: 16, BODY: 12, TITLE: 15, BIG: 20}
+        , BTN_GAP: 8, PAD_BOTTOM: 16, CARD_H: 230, CARD_PAD: 16, BODY: 12, TITLE: 15, BIG: 20}
 
     ; the editor's own colours (section 3.8), next to the picker's palette
     static Extra := Map(
         "light", {listBg: 0xFFFFFF, warn: 0x9D5D00, danger: 0xC42B1C, scroll: 0x8C8C8C},
         "dark", {listBg: 0x0F0F0F, warn: 0xFCE100, danger: 0xFF99A4, scroll: 0x7A7A7A})
 
-    static GroupNames := ["All shortcuts", "Snapping", "Layouts", "Layout picker", "Saved arrangements", "Shortcut editor"]
+    static GroupNames := ["Shared modifier", "Snapping", "Layouts", "Layout picker", "Saved arrangements", "Shortcut editor"]
 
     ; ---------------------------------------------------------------- internal
     static _gui := 0, _dc := 0, _bmp := 0, _bmpOld := 0, _fontOld := 0, _f := "", _fontDpi := 0, _bmpW := 0, _bmpH := 0
@@ -145,11 +145,6 @@ class ShortcutEditor {
             this._startBannerKind := "danger"
             return
         }
-        if kind = "failed" {
-            this._startBanner := "hotkeys.ahk did not load: " (info.Has("msg") ? info["msg"] : "?") ". Edit the file by hand."
-            this._startBannerKind := "danger"
-            return
-        }
         if kind != "applied"
             return
         age := 999
@@ -158,23 +153,26 @@ class ShortcutEditor {
         if age > 30 || !IsObject(bytes) || bytes.Size != Integer(info["size"]) || this._Crc(bytes) != Integer(info["crc"])
             return
         this._applied := Integer(info["changed"])
+        if this._applied < 1                ; a restart that wrote nothing has nothing to put back (8.6)
+            return
         this._armed := true
         OnError(ObjBindMethod(ShortcutEditor, "_StartError"))
     }
 
     ; An error while the armed start runs: put the backup back, leave a "rolledback" marker and start once more.
+    ; When the backup cannot be put back, a restart would only meet the same error: AutoHotkey's own error
+    ; box shows it instead.
     static _StartError(e, mode) {
         if !this._armed
             return 0
         this._armed := false
         path := A_ScriptDir "\hotkeys.ahk"
         msg := StrReplace(StrReplace(e.Message (e.Extra != "" ? ": " e.Extra : ""), "`n", " "), "`r", "")
-        if this._applied > 0 && FileExist(path ".bak") {
-            try FileCopy(path ".bak", path, 1)
-            this._Marker(path, "kind=rolledback`nmsg=" msg)
-        } else
-            this._Marker(path, "kind=failed`nmsg=" msg)
-        this._LogTo(EnvGet("SNAP_EDITOR_LOG"), "rollback", {by: "new", why: msg})
+        err := this._PutBack(path)
+        this._LogTo(EnvGet("SNAP_EDITOR_LOG"), "rollback", {by: "new", why: msg, putBack: err = "" ? "ok" : err})
+        if err != ""
+            return 0
+        this._Marker(path, "kind=rolledback`nmsg=" msg)
         args := ""
         for a in A_Args
             args .= ' "' a '"'
@@ -190,6 +188,8 @@ class ShortcutEditor {
         this.File := path, this.Modifier := modifier, this.Key := key
         if this.LogFile = ""
             this.LogFile := EnvGet("SNAP_EDITOR_LOG")
+        if EnvGet("SNAP_EDITOR_VALIDATE") = "0"                  ; tests only: the restart's own roll-back (8.2)
+            this.Validate := false
         this.Snapshot := this._ReadBytes(path)
         hk := Shortcut.Hotkey(modifier, key)
         Hotkey(hk, (*) => ShortcutEditor.Open())
@@ -731,7 +731,7 @@ class ShortcutEditor {
             Step("build")
             ; 3. back up
             try
-                FileCopy(path, path ".bak", 1)
+                this._Backup(path)
             catch as e {
                 this._SetBanner("Could not write hotkeys.ahk.bak (" this._ErrText(e) "). Nothing was changed.", "danger")
                 this._Log("apply", {step: "backup", error: e.Message})
@@ -744,7 +744,8 @@ class ShortcutEditor {
                 f := FileOpen(path ".tmp", "w", "UTF-8-RAW")
                 f.RawWrite(bytes, bytes.Size)
                 f.Close()
-                FileMove(path ".tmp", path, 1)
+                if !DllCall("MoveFileExW", "str", path ".tmp", "str", path, "uint", 0x1 | 0x8)   ; REPLACE_EXISTING | WRITE_THROUGH
+                    throw OSError(A_LastError)
             } catch as e {
                 try FileDelete(path ".tmp")
                 this._SetBanner("Could not write hotkeys.ahk (" this._ErrText(e) "). Nothing was changed.", "danger")
@@ -759,12 +760,13 @@ class ShortcutEditor {
             v := this._RunValidate()
             Step("validate")
             if v.code != 0 {
-                if wrote
-                    try FileCopy(path ".bak", path, 1)
-                this._modelBytes := this._ReadBytes(path)
-                this._SetBanner(wrote ? "AutoHotkey does not accept the new hotkeys.ahk, so it was put back as it was: " v.line
-                    : "AutoHotkey does not accept hotkeys.ahk: " v.line ". The script was not restarted.", "danger")
-                this._Log("rollback", {by: "validate", why: v.line})
+                err := wrote ? this._PutBack(path) : ""
+                if err = ""                     ; else the list still matches the old bytes: the next Apply reads the file again (8.5)
+                    this._modelBytes := this._ReadBytes(path)
+                this._SetBanner(!wrote ? "AutoHotkey does not accept hotkeys.ahk: " v.line ". The script was not restarted."
+                    : err = "" ? "AutoHotkey does not accept the new hotkeys.ahk, so it was put back as it was: " v.line
+                    : this._PutBackFailed("AutoHotkey does not accept the new hotkeys.ahk (" v.line ")", err), "danger")
+                this._Log("rollback", {by: "validate", why: v.line, putBack: wrote ? (err = "" ? "ok" : err) : "nothing written"})
                 this._Log("apply", {step: "validate", code: v.code, stderr: v.line, steps: RTrim(steps)})
                 return "validate"
             }
@@ -778,6 +780,7 @@ class ShortcutEditor {
         this._Redraw()
         this._wrote := wrote
         this._Log("apply", {step: "restart", changed: n, steps: RTrim(steps), ms: Round(Win32.QPC() - T, 1)})
+        this._reloadT := Win32.QPC()
         SetTimer(this._aliveTimer, -3000)
         Reload()
         return "restart"
@@ -786,16 +789,55 @@ class ShortcutEditor {
     static _wrote := false, _stale := false
 
     ; 8.2: three seconds after the restart was asked for, this instance is still alive: the new one did not
-    ; load (AutoHotkey shows its own error box). Put the backup back.
+    ; load (AutoHotkey shows its own error box), or it is still loading (a slow disk, a virus scanner). While
+    ; the instance Reload() started runs and shows no window, wait (every 0.5 s, at most 30 s in all): it
+    ; replaces this one when it has loaded. Otherwise put the backup back.
     static _StillAlive() {
+        waited := Win32.QPC() - this._reloadT
+        if waited < 30000 && this._NewInstanceLoading() {
+            SetTimer(this._aliveTimer, -500)
+            return
+        }
         path := this.File
         try FileDelete(path ".applied")
-        if this._wrote
-            try FileCopy(path ".bak", path, 1)
-        this._modelBytes := this._ReadBytes(path)
+        err := this._wrote ? this._PutBack(path) : ""
+        if err = ""
+            this._modelBytes := this._ReadBytes(path)
         this.State := "list"
-        this._SetBanner(this._wrote ? "The script did not restart, so hotkeys.ahk was put back as it was." : "The script did not restart.", "danger")
-        this._Log("rollback", {by: "old", why: "still alive 3 s after the restart"})
+        this._SetBanner(!this._wrote ? "The script did not restart."
+            : err = "" ? "The script did not restart, so hotkeys.ahk was put back as it was."
+            : this._PutBackFailed("The script did not restart", err), "danger")
+        this._Log("rollback", {by: "old", why: "still alive " Round(waited / 1000, 1) " s after the restart", putBack: this._wrote ? (err = "" ? "ok" : err) : "nothing written"})
+    }
+
+    static _reloadT := 0
+
+    ; A child process of this one running AutoHotkey that has no visible window: the new instance, loading.
+    ; With its error box up (it did not load) it has a visible window; gone, it is not loading either.
+    static _NewInstanceLoading() {
+        SplitPath(A_AhkPath, &exe)
+        me := ProcessExist()
+        snap := DllCall("CreateToolhelp32Snapshot", "uint", 2, "uint", 0, "ptr")        ; TH32CS_SNAPPROCESS
+        if snap = -1 || !snap
+            return false
+        ; PROCESSENTRY32W: th32ProcessID at 8, th32ParentProcessID and szExeFile after the pointer-sized heap id
+        sz := A_PtrSize = 8 ? 568 : 556, offParent := A_PtrSize = 8 ? 32 : 24, offExe := A_PtrSize = 8 ? 44 : 36
+        pe := Buffer(sz, 0), NumPut("uint", sz, pe)
+        kids := []
+        if DllCall("Process32FirstW", "ptr", snap, "ptr", pe)
+            loop {
+                if NumGet(pe, offParent, "uint") = me && StrGet(pe.Ptr + offExe, 260, "UTF-16") = exe
+                    kids.Push(NumGet(pe, 8, "uint"))
+            } until !DllCall("Process32NextW", "ptr", snap, "ptr", pe)
+        DllCall("CloseHandle", "ptr", snap)
+        dhw := A_DetectHiddenWindows
+        DetectHiddenWindows(false)
+        loading := false
+        for pid in kids
+            if ProcessExist(pid) && !WinExist("ahk_pid " pid)
+                loading := true
+        DetectHiddenWindows(dhw)
+        return loading
     }
 
     ; /Validate through cmd, stderr to a file, hidden, at most 5 s: {code, line}
@@ -845,7 +887,28 @@ class ShortcutEditor {
         for r in oldModel.rows
             if r.editable && r.key !== r.fileKey
                 pend[r.id] := {from: r.fileKey, to: r.key}
+        ; the current row, the last row and the row under the pointer are indexes into the old list: keep them by id
+        IdOf(ref) {
+            if SubStr(ref, 1, 4) != "row:"
+                return ""
+            i := Integer(SubStr(ref, 5))
+            return i >= 1 && i <= oldModel.rows.Length ? oldModel.rows[i].id : ""
+        }
+        curId := IdOf(this.Cur), lastId := IdOf(this._lastRow)
         this._Load(true)
+        RefOf(id) {
+            if id != ""
+                for i, r in this.Model.rows
+                    if r.id = id
+                        return "row:" i
+            return this._FirstRow() ? "row:" this._FirstRow() : ""
+        }
+        if SubStr(this.Cur, 1, 4) = "row:"
+            this.Cur := RefOf(curId) != "" ? RefOf(curId) : "btn:cancel"
+        if SubStr(this._lastRow, 1, 4) = "row:"
+            this._lastRow := RefOf(lastId)
+        this._hover := "", this._pressed := ""
+        this._ClampScroll()
         kept := 0, dropped := 0
         for id, p in pend {
             ok := false
@@ -855,6 +918,7 @@ class ShortcutEditor {
             ok ? kept++ : dropped++
         }
         this._Recompute()
+        this._LogModel()
         this._SetBanner("hotkeys.ahk was changed by another program. Nothing was saved."
             . (dropped ? " " dropped " of your changes no longer fit and were dropped." : " Look at the list again, then press Apply."), "warn")
     }
@@ -934,10 +998,14 @@ class ShortcutEditor {
                 held.Push(n)
         mods := Shortcut.Mods(held)
         if isMod {
+            ; in confirm the card keeps the chord it asks about until a new one is complete; the modifier
+            ; row's new one is complete when its keys are let go (_HookUp)
+            if this.State = "confirm" && c.kind != "mod"
+                return
             all := Shortcut.Mods(this._HeldNames())
             if c.kind = "mod" && StrLen(all) >= StrLen(c.most)
                 c.most := all
-            c.big := Shortcut.ModText(all, " + ") "..."
+            c.big := Shortcut.ModText(all) "..."
             this._Redraw()
             return
         }
@@ -967,7 +1035,7 @@ class ShortcutEditor {
         if c.held.Has(vk)
             c.held.Delete(vk)
         this._Log("key", {dir: "up", name: name})
-        if c.kind = "mod" && this.State = "listen" && Shortcut.ModChar(name) != "" && c.most != "" {
+        if c.kind = "mod" && (this.State = "listen" || this.State = "confirm") && Shortcut.ModChar(name) != "" && c.most != "" {
             most := c.most
             c.most := ""
             if !RegExMatch(most, "[\^#!]") {
@@ -980,7 +1048,7 @@ class ShortcutEditor {
                 c.big := "..."
             else if this.State = "listen" && c.cand = "" {
                 all := Shortcut.Mods(this._HeldNames())
-                c.big := all = "" ? "..." : Shortcut.ModText(all, " + ") "..."
+                c.big := all = "" ? "..." : Shortcut.ModText(all) "..."
             }
             this._Redraw()
         }
@@ -1001,7 +1069,7 @@ class ShortcutEditor {
         pm := this.PendingModifier()
         ks := Shortcut.ForChord(mods, key, pm)
         hk := Shortcut.Hotkey(pm, ks)
-        c.big := Shortcut.ModText(Shortcut.Split(hk).mods, " + ") Shortcut.KeyText(Shortcut.Split(hk).key)
+        c.big := Shortcut.ModText(Shortcut.Split(hk).mods) Shortcut.KeyText(Shortcut.Split(hk).key)
         cur := this.ChordOf(r, pm)
         this._Log("chord", {row: r.id, hotkey: hk, key: ks})
         if cur != "" && Shortcut.Id(cur) = Shortcut.Id(hk) && Shortcut.Parse(r.key).ok {
@@ -1048,7 +1116,7 @@ class ShortcutEditor {
 
     static _JudgeMod(most) {
         c := this._cap
-        c.big := RTrim(Shortcut.ModText(most, " + "), " +")
+        c.big := RTrim(Shortcut.ModText(most), "+")
         if most = "^#!+" {
             c.msg := "Ctrl+Win+Alt+Shift is the Office key: pressing those four opens Copilot or an Office program."
             c.msgKind := "warn", c.cand := most, this.State := "confirm", this.Cur := "btn:use"
@@ -1365,7 +1433,7 @@ class ShortcutEditor {
         g.colGroup := I.l + Z(D.COL_GROUP), g.colLabel := I.l + Z(D.COL_LABEL), g.colKeys := I.l + Z(D.COL_KEYS)
         g.stateR := g.sb.l - Z(D.STATE_GAP), g.stateL := g.stateR - Z(D.STATE_W)
         g.barW := Z(D.BAR_W)
-        cw := Z(D.CARD_W), ch := Z(D.CARD_H)
+        cw := g.list.w, ch := Z(D.CARD_H)                               ; as wide as the list: no row shows beside it
         cx := g.list.l + (g.list.w - cw) // 2, cy := g.list.t + (g.list.h - ch) // 2
         g.card := Win32.LTRB(cx, cy, cx + cw, cy + ch)
         cp := Z(D.CARD_PAD), y := cy + cp
@@ -1548,7 +1616,7 @@ class ShortcutEditor {
         for b in this._VisibleButtons()
             if b.name = name
                 return b.on
-        return name = "cancel" ? this.State != "applying" : false
+        return false                        ; the window's buttons are off while a card is up
     }
 
     static _DrawRow(i, rc) {
@@ -1612,6 +1680,8 @@ class ShortcutEditor {
             this._Text(this._flash, g.detail, "body", this._flashKind = "warn" ? P.warn : P.danger, 0x8000)
             return
         }
+        if i > this.Model.rows.Length
+            i := 0
         if !i {
             n := 0
             for r in this.Model.rows
@@ -1708,7 +1778,7 @@ class ShortcutEditor {
         over := this._hover = id && enabled, pressed := this._pressed = id && over
         cur := this.Cur = id && this.CurBy = "keys"
         if b.primary {
-            bg := !enabled ? P.zoneSoft : over || pressed ? P.accentSoft : P.accent
+            bg := !enabled ? P.tileHover : over || pressed ? P.accentSoft : P.accent       ; off: as an ordinary button that is off
             fg := !enabled ? P.text2 : over || pressed ? P.onSoft : P.onAccent
         } else {
             bg := !enabled ? P.tileHover : over || pressed ? P.tilePressed : P.tileHover
@@ -1764,7 +1834,8 @@ class ShortcutEditor {
     static _MaxScroll() => Max(0, this.Items.Length * this._geo.lineH - this._geo.inner.h)
 
     static _ClampScroll() {
-        this.Scroll := Max(0, Min(this.Scroll, this._MaxScroll()))
+        if IsObject(this._geo)
+            this.Scroll := Max(0, Min(this.Scroll, this._MaxScroll()))
     }
 
     static _Fill(l, t, r, b, color) {
@@ -2270,16 +2341,10 @@ class ShortcutEditor {
 
     ; ================================================================ files and bytes
 
+    ; every byte of the file, a byte order mark included (FileOpen would step over one; FileRead RAW does not)
     static _ReadBytes(path) {
-        try {
-            f := FileOpen(path, "r")
-            n := f.Length
-            b := Buffer(n, 0)
-            if n
-                f.RawRead(b, n)
-            f.Close()
-            return b
-        }
+        try
+            return FileRead(path, "RAW")
         return ""
     }
 
@@ -2303,16 +2368,46 @@ class ShortcutEditor {
 
     static _Crc(b) => b.Size ? DllCall("ntdll\RtlComputeCrc32", "uint", 0, "ptr", b, "uint", b.Size, "uint") : 0
 
+    ; step 3: hotkeys.ahk -> hotkeys.ahk.bak. CopyFile copies the read-only attribute and refuses a read-only
+    ; destination, so the .bak is made writable before and after: one read-only hotkeys.ahk must not block
+    ; every later Apply. Throws on failure.
+    static _Backup(path) {
+        if FileExist(path ".bak")
+            FileSetAttrib("-R", path ".bak")
+        this._Copy(path, path ".bak")
+        FileSetAttrib("-R", path ".bak")
+    }
+
+    ; CopyFile, overwriting; throws an OSError with Windows' own message (FileCopy's says only "Failed")
+    static _Copy(src, dst) {
+        if !DllCall("CopyFileW", "str", src, "str", dst, "int", 0)
+            throw OSError(A_LastError)
+    }
+
+    ; every roll-back: hotkeys.ahk.bak -> hotkeys.ahk. "" when done, else Windows' message.
+    static _PutBack(path) {
+        if !FileExist(path ".bak")
+            return "hotkeys.ahk.bak is missing"
+        try {
+            this._Copy(path ".bak", path)
+            return ""
+        } catch as e
+            return this._ErrText(e)
+    }
+
+    ; the banner when a put-back failed: the broken file is still on disk, say so and where the old one is
+    static _PutBackFailed(why, err) => why ", and putting hotkeys.ahk.bak back failed (" err "). hotkeys.ahk is the new file: copy hotkeys.ahk.bak over it by hand."
+
     static _Marker(path, text) {
         try FileDelete(path ".applied")
         try FileAppend(text "`n", path ".applied", "UTF-8-RAW")
     }
 
     static _ErrText(e) {
-        t := e.Message
+        t := RegExReplace(e.Message, "^\(\d+\)\s*")           ; OSError: "(5) Access is denied." -> "Access is denied."
         if e.Extra != ""
             t .= ": " e.Extra
-        return Trim(StrReplace(StrReplace(t, "`r", ""), "`n", " "))
+        return RTrim(Trim(StrReplace(StrReplace(t, "`r", ""), "`n", " ")), ".")
     }
 
     ; ================================================================ log

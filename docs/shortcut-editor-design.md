@@ -71,7 +71,7 @@ is not always on top. The title bar has the colour of the panel, so frame and co
 |                                                                           |
 |  Click a shortcut, then press the new keys. Nothing is saved until Apply. |
 |  +---------------------------------------------------------------------+  |
-|  | All shortcuts                                                       |  |
+|  | Shared modifier                                                     |  |
 |  |   Modifier, held with every key    Ctrl+Win+Alt                     |  |
 |  | Snapping                                                            |  |
 |  |   Left half                        Ctrl+Win+Alt+Left                |  |
@@ -105,7 +105,7 @@ Groups and rows, with the file as it ships (section 4 says where each comes from
 
 | Group | Rows | Label of a row |
 | --- | --- | --- |
-| All shortcuts | 1 | `Modifier, held with every key` |
+| Shared modifier | 1 | `Modifier, held with every key` |
 | Snapping | 28, in the order of `SnapKeys` | the layout's `label` from `Snap.Layouts`: `Left half`, `Whole work area`, ... |
 | Layouts | 6, in the order of `SnapSplitKeys` | the split's `label` from `SnapSplit.Splits`: `Top and bottom`, `25% \| 50% \| 25%`, ... |
 | Layout picker | 1 | `Open the layout picker` |
@@ -164,7 +164,7 @@ Over the middle of the list while a chord is being recorded:
         |  Right half                                              |
         |  Press the new shortcut                                  |
         |                                                          |
-        |  Ctrl + Win + Alt + ...                                  |
+        |  Ctrl+Win+Alt+...                                        |
         |                                                          |
         |  Now: Ctrl+Win+Alt+Right                                 |
         |                                                          |
@@ -175,8 +175,9 @@ Over the middle of the list while a chord is being recorded:
 
 - Line 1: the row's label, `text2`. Line 2, title font: `Press the new shortcut`; for the modifier row
   `Hold the new modifier keys, then let go`.
-- The big line, `BIG` font, `accent`: what is held now, the keys joined by ` + `, then ` + ...` while
-  only modifiers are held; `...` alone before any key; the whole chord once it is complete.
+- The big line, `BIG` font, `accent`: what is held now, the keys joined by `+` as in the list, then
+  `...` while only modifiers are held; `...` alone before any key; the whole chord once it is complete.
+  In the confirm state it keeps the chord it asks about until another chord is complete.
 - `Now:` and the row's pending chord, `text2`.
 - Two message lines, word-wrapped, in the colour of the finding.
 - Buttons: `Use default` (left; hidden when the pending key already is the default, or the row has no
@@ -189,7 +190,7 @@ With a warning (the confirm state, section 6.2). The line under the box is the w
         |  Left third                                              |
         |  Press the new shortcut                                  |
         |                                                          |
-        |  Win + D                                                 |
+        |  Win+D                                                   |
         |                                                          |
         |  Now: Ctrl+Win+Alt+D                                     |
         |  Windows uses Win+D: show or hide the desktop. This      |
@@ -223,9 +224,11 @@ default) and `Discard`. Enter or Space presses the current button, Tab and the a
 | Button | idle | pointer over it | pressed | current by keyboard | disabled |
 | --- | --- | --- | --- | --- | --- |
 | ordinary | `tileHover`, text `text` | `tilePressed` | `tilePressed` | + `S(RING)` ring in `focus` | text `text2` |
-| primary | `accent`, text `onAccent` | `accentSoft`, text `onSoft` | `accentSoft`, text `onSoft` | + ring in `focus`, `S(LINE)` inside the edge | `zoneSoft`, text `text2` |
+| primary | `accent`, text `onAccent` | `accentSoft`, text `onSoft` | `accentSoft`, text `onSoft` | + ring in `focus`, `S(LINE)` inside the edge | `tileHover`, text `text2` (as an ordinary button that is off: never brighter than the buttons that are on) |
 
 There is at most one current thing: a row, or a button. The first row is current when the window opens.
+While a card is up (capture, confirm, the question) the three window buttons are drawn off: only the
+card's buttons work then.
 
 ### 3.6 Sizes
 
@@ -257,7 +260,7 @@ All in DIP; a pixel size is `S(value)`. Positions are built by adding scaled siz
 | `BTN_PAD` | 14 | text to button edge, left and right; a button is at least `BTN_MIN` 76 wide |
 | `BTN_GAP` | 8 | between buttons, and between the summary and Cancel |
 | `PAD_BOTTOM` | 16 | buttons to client edge |
-| `CARD_W` x `CARD_H` | 420 x 230 | card, centred in the list rectangle |
+| card width x `CARD_H` | the list's width x 230 | card, centred in the list rectangle (as wide as the list, so no cut-off row shows beside it) |
 | `CARD_PAD` | 16 | card edge to its content |
 | `BODY`, `TITLE`, `BIG` | 12, 15, 20 | font heights |
 
@@ -753,6 +756,24 @@ After step 5 this should not happen, but the timer covers it: 3 s after `Reload(
 still running, so it puts the backup back, deletes the marker, and shows the banner `The script did not
 restart, so hotkeys.ahk was put back as it was.` The pending changes stay in the list.
 
+Still running after 3 s can also mean the new instance is still loading (a slow disk, a virus scanner):
+it replaces the old one only once it has loaded, and a roll-back then would leave it running the new
+keys over the old file. So at 3 s the old instance first looks for the new one, an AutoHotkey process it
+started: while that runs with no visible window (a load error shows AutoHotkey's box, a visible window),
+it looks again every 0.5 s, up to 30 s after `Reload()`. Measured (`editor-keys.ahk slowload`, a 7 s
+load): the new instance replaced the old one after 7.9 s and kept the new keys; with a load error
+(`novalidate`) the roll-back came at 3.2 s.
+
+**A put-back that fails** (the backup missing, or Windows refuses the copy, e.g. another program holds
+the file) is said, never hidden: `AutoHotkey does not accept the new hotkeys.ahk (...), and putting
+hotkeys.ahk.bak back failed (<Windows' message>). hotkeys.ahk is the new file: copy hotkeys.ahk.bak over
+it by hand.` The same for the 3 s timer. Every copy goes through `CopyFile` and the write through
+`MoveFileEx`, so the message is Windows' own (`FileCopy` and `FileMove` only say `Failed`).
+
+**The backup of a read-only file.** `CopyFile` copies the read-only attribute and refuses to overwrite a
+read-only file, so a read-only `hotkeys.ahk` would leave a read-only `.bak` that blocks every later
+Apply. The attribute is taken off the `.bak` before and after the copy.
+
 ### 8.3 The restart happened: the new instance checks itself
 
 `/Validate` only loads the script. A key name that AutoHotkey rejects when `Hotkey()` runs passes it
@@ -766,7 +787,8 @@ old one. So the new instance guards its own start:
   tooltip `Shortcuts saved: 3 changed. The script was restarted.` (2.5 s, like the other tooltips).
 - An error thrown while armed (`Invalid key name`, anything else in a start after an Apply): the
   function puts the backup back, writes the marker again with `rolledback` and the error's message, and
-  restarts once more. Measured with a stand-in script: the third instance was up 297 ms after the
+  restarts once more. If the backup cannot be put back, a restart would meet the same error: it does
+  not restart, and AutoHotkey's own error box shows the error. Measured with a stand-in script: the third instance was up 297 ms after the
   restart was asked for, with the old file (section 12, B4).
 - The instance that finds a `rolledback` marker is not armed. It opens the editor with the banner `The
   new shortcuts did not load (Invalid key name: Lefft), so hotkeys.ahk was put back as it was.`
@@ -1041,10 +1063,14 @@ Pictures, taken on the VM by `editor-keys.ahk shots` and committed under `docs/s
 
 | File | Shows |
 | --- | --- |
-| `shortcuts-1-list.png` | the list as it opens, a few real windows behind it |
-| `shortcuts-2-capture.png` | the card with Ctrl+Win held (`Ctrl + Win + ...`) |
+| `shortcuts-1-list.png` | the list as it opens |
+| `shortcuts-2-capture.png` | the card with Ctrl+Win held (`Ctrl+Win+...`), on a row already changed (so `Use default` shows) |
 | `shortcuts-3-warning.png` | the card in `confirm` for Win+D, with the warning |
-| `shortcuts-4-dark.png` | the list in the dark theme with one changed row and a duplicate pair |
+| `shortcuts-4-apply.png` | the end of the list, the picker changed to Ctrl+Win+Alt+P, Apply on |
+| `shortcuts-5-dark.png` | the list in the dark theme with one changed row and a duplicate pair |
+
+Each is cut to the editor's frame plus 40 px of wallpaper (642 x 671 at 100%), so the README shows the
+window near its real size; no other window is opened for them.
 
 Rules for them: the real wallpaper; no harness window, console or backdrop; no tooltip; no taskbar button
 flashing (every window the test opens must have taken the focus once before the picture); the pointer
@@ -1086,9 +1112,6 @@ Built 2026-11-18 on the VM (Windows 11 25H2, AutoHotkey v2.0.30, 1280x800 at 100
   AutoHotkey but has no chord the reader knows. The build counts a difference only for a chord the reader
   knows that AutoHotkey did not bind, or for more bound chords than there are rows the reader could not
   read (unrecognised lines, unsupported key strings).
-- **Start errors without a roll-back (8.6).** An error in the start after an Apply that wrote nothing (only
-  a restart of a hand-edited file) leaves a marker `kind=failed`; the next instance opens the editor with
-  `hotkeys.ahk did not load: <message>. Edit the file by hand.`
 - **The no-row detail line** says `42 shortcuts in hotkeys.ahk` (the modifier row is not a shortcut).
 - **The question card** has a third line, `Nothing has been written to hotkeys.ahk.`, and `Keep editing`
   is the primary (filled) button, so Enter on the default choice is the safe one.
@@ -1101,10 +1124,12 @@ Built 2026-11-18 on the VM (Windows 11 25H2, AutoHotkey v2.0.30, 1280x800 at 100
   DPI, theme) after every drawing, only when `SNAP_EDITOR_LOG` is set. The test reads the window through them.
 - **Tests.** One VM script drives the real window (`editor-keys.ahk`: `list` E1/E17, `cancel` E15/E27,
   `apply` E25/E26, `modifier` E24, `conflicts` E23/E19 in part, `leave` E22/E17, `badfile` E28, `startfail`
-  E29, `readonly` E5, `shots` E34), one runs in process (`editor-test.ahk`: E1 to E5, E7, E8). Not built:
-  the pixel checks E11 to E13 (`editgeo.ahk`), E9 for own chords in the split and save tables (the picker's is tested), the full
-  chord list of E19 and E20, E21 (keys held at the start), E30 (`Validate := false`), E31 (the file changed
-  while open), E32 (read-only file), E33 (GDI soak), E14 (theme switching in process). The pictures were
+  E29, `readonly` E5, `bom`, `rofile` E32, `changed` E31 in part, `novalidate` E30, `slowload`, `shots` E34),
+  one runs in process (`editor-test.ahk`: E1 to E5, E7, E8, and `files`). `SNAP_EDITOR_VALIDATE=0` in
+  the environment turns step 5 off, for E30. Not built: the pixel checks E11 to E13 (`editgeo.ahk`), E9 for
+  own chords in the split and save tables (the picker's is tested), the full chord list of E19 and E20, E21
+  (keys held at the start), E31's two-change form (the test drops a row under the current one instead),
+  E33 (GDI soak), E14 (theme switching in process). The pictures were
   checked by eye at 100% (light and dark) and at 150% after a live scale change.
 
 **Measured** (`editor-keys.ahk all`, 140 checks, all passed at D1 and at D4; `editor-test.ahk all`, 56 checks,
@@ -1130,3 +1155,25 @@ the hover was read); it passed when run again, and no picker code it depends on 
 Not verified by the build: what a real keyboard does (M1 to M5), the tray icon's look while suspended (it is
 frozen with `TraySetIcon(, , true)`; not looked at), more than one monitor, the session-lock path of rule 4
 (no lock on the VM).
+
+**Review fixes (2026-11-18).** A code review and a look at the pictures found these; each is fixed and the
+VM tests named check it.
+
+- A file saved with a byte order mark was opened read-only as `not UTF-8 text`: `FileOpen` steps over the
+  mark, so the bytes read were 3 short. Every read is now `FileRead(path, "RAW")` (also in the test, which
+  had the same blind spot). `bom`, `files`.
+- A read-only `hotkeys.ahk` left a read-only `.bak` that blocked every later Apply (section 8.2). `rofile`,
+  `files`.
+- A put-back that failed was reported as done (section 8.2). `files`.
+- The file losing rows while the window was open could throw while drawing: the current row was an index
+  into the old list. The current, last and hovered rows are now kept by id. `changed`, `files`.
+- A start after an Apply that wrote nothing was armed although section 8.6 says it is not, so a broken
+  hand-edited file restarted once more for nothing; it is no longer armed, and the `kind=failed` marker is
+  gone.
+- The 3 s timer could roll back under a new instance that was only slow to load (section 8.2). `slowload`.
+- In the confirm state a modifier press overwrote the card's chord while Enter still took the old one; and
+  the modifier row in confirm did not judge a new set. `conflicts`.
+- Pictures: cut to the window; the card as wide as the list; the window's buttons drawn off while a card
+  is up; the off Apply no brighter than the buttons that are on (it was in the dark theme); the first
+  group is `Shared modifier`; the card writes chords as the list does (`Ctrl+Win+...`); a fifth picture of
+  the main path (one change, Apply on), and the capture picture shows `Use default`.

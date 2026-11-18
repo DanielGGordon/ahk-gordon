@@ -14,6 +14,8 @@
 ;   shapes    E5  hand-edited shapes: the read-only scope and reason; a write leaves read-only lines alone
 ;   findings  E7  every row of the Windows table found; none for the shipped keys; F1 F2 F3 F4 F6 F7 F8
 ;   shortcut  E8  Parse / Hotkey / Key / Text / Id over a table; Text gives today's hints for the defaults
+;   files     a real file with a byte order mark read whole; the backup of a read-only file, twice; the
+;             put-back done, missing and blocked; the file losing a row while open keeps the current row by id
 #Include lib\winprobe.ahk
 #Include ..\lib\snap.ahk
 #Include ..\lib\snap-split.ahk
@@ -26,7 +28,7 @@ for a in A_Args
     for p in StrSplit(a, ",")
         parts.Push(p)
 if !parts.Length || parts[1] = "all"
-    parts := ["read", "write", "shapes", "findings", "shortcut"]
+    parts := ["read", "write", "shapes", "findings", "shortcut", "files"]
 for part in parts {
     try {
         switch part {
@@ -35,6 +37,7 @@ for part in parts {
             case "shapes":   PartShapes()
             case "findings": PartFindings()
             case "shortcut": PartShortcut()
+            case "files":    PartFiles()
             default:         Check("unknown part " part, false)
         }
     } catch as e
@@ -276,4 +279,60 @@ PartShortcut() {
         if k != "modifier" && Shortcut.Text(Shortcut.Hotkey("^#!", v)) !== "Ctrl+Win+Alt+" (StrLen(v) = 1 ? StrUpper(v) : v)
             old .= k " "
     Check("shortcut: Text gives today's hint for every default", old = "", {bad: old})
+}
+
+PartFiles() {
+    dir := A_Temp "\ahk-gordon-editor-files-" ProcessExist()
+    DirCreate(dir)
+    path := dir "\hotkeys.ahk"
+    try {
+        ; a byte order mark (written by FileOpen's "UTF-8"): every byte read
+        f := FileOpen(path, "w", "UTF-8"), f.Write(SHIPPED), f.Close()
+        b := ShortcutEditor._ReadBytes(path)
+        Check("files: a file with a byte order mark is read whole, the mark included", IsObject(b) && b.Size = FileGetSize(path)
+            && NumGet(b, 0, "uchar") = 0xEF && NumGet(b, 1, "uchar") = 0xBB && NumGet(b, 2, "uchar") = 0xBF, {size: IsObject(b) ? b.Size : -1, file: FileGetSize(path)})
+        text := ShortcutEditor._Decode(b), m := ShortcutEditor.Read(text), n := 0
+        for r in m.rows
+            n += r.editable
+        Check("files: it decodes and encodes back to the same bytes; 43 rows, every one editable"
+            , ShortcutEditor._SameBytes(ShortcutEditor._Encode(text), b) && m.rows.Length = 43 && n = 43, {rows: m.rows.Length, editable: n})
+        ; the backup of a read-only hotkeys.ahk, twice
+        FileSetAttrib("+R", path)
+        ok1 := false, ok2 := false, err := ""
+        try {
+            ShortcutEditor._Backup(path), ok1 := true
+            ShortcutEditor._Backup(path), ok2 := true
+        } catch as e
+            err := e.Message
+        FileSetAttrib("-R", path)
+        Check("files: a read-only hotkeys.ahk is backed up twice, the .bak not read-only", ok1 && ok2 && !InStr(FileGetAttrib(path ".bak"), "R")
+            , {first: ok1, second: ok2, error: err})
+        ; the put-back: done; the backup missing; the file held open by another program
+        FileAppend("; changed`n", path, "UTF-8-RAW")
+        r1 := ShortcutEditor._PutBack(path)
+        Check("files: the put-back copies the backup", r1 = "" && ShortcutEditor._SameBytes(FileRead(path, "RAW"), FileRead(path ".bak", "RAW")), {result: r1})
+        h := FileOpen(path, "r -rwd")
+        r2 := ShortcutEditor._PutBack(path)
+        h.Close()
+        Check("files: a put-back that Windows refuses says so, in Windows' words", r2 != "" && !InStr(r2, "Failed"), {result: r2})
+        FileDelete(path ".bak")
+        r3 := ShortcutEditor._PutBack(path)
+        Check("files: a missing backup is said, not claimed put back", r3 = "hotkeys.ahk.bak is missing", {result: r3})
+        ; 8.5: the file loses a row while the window is open; the current row (the last) stays the same row
+        f := FileOpen(path, "w", "UTF-8-RAW"), f.Write(SHIPPED), f.Close()
+        ShortcutEditor.File := path, ShortcutEditor.Snapshot := ""
+        ShortcutEditor._Load()
+        last := ShortcutEditor.Model.rows.Length
+        ShortcutEditor.Cur := "row:" last, ShortcutEditor._lastRow := "row:" last, ShortcutEditor._hover := "row:" last
+        f := FileOpen(path, "w", "UTF-8-RAW"), f.Write(Sub(SHIPPED, '    ["Enter",   SnapFull],`n', "")), f.Close()
+        ShortcutEditor._Reload8_5()
+        rows := ShortcutEditor.Model.rows
+        Check("files: the file read again with a row less, the current row is the same row by id", rows.Length = last - 1
+            && ShortcutEditor.Cur = "row:" (last - 1) && rows[last - 1].id = "editor" && ShortcutEditor._lastRow = "row:" (last - 1) && ShortcutEditor._hover = ""
+            , {rows: rows.Length, cur: ShortcutEditor.Cur, last: ShortcutEditor._lastRow})
+    } finally {
+        try FileSetAttrib("-R", path)
+        try FileSetAttrib("-R", path ".bak")
+        try DirDelete(dir, true)
+    }
 }

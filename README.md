@@ -227,19 +227,24 @@ same), opens a window with every shortcut of this repo: what it does and its key
 keys, press **Apply**. The editor writes the new key into `hotkeys.ahk` and restarts the script.
 
 ![The list of shortcuts, grouped by feature](docs/screenshots/shortcuts-1-list.png)
-*The list as it opens: the shared modifier first, then every shortcut of `hotkeys.ahk` in its group
-(Snapping, Layouts, Layout picker, Saved arrangements, Shortcut editor), 43 rows. The key that differs
-between rows is drawn bold.*
+*The list as it opens: the shared modifier first, then the Snapping group. Scrolled down come Layouts,
+Layout picker, Saved arrangements and Shortcut editor: 43 rows in all. The key that differs between rows
+is drawn bold.*
 
 ![The card while Ctrl and Win are held](docs/screenshots/shortcuts-2-capture.png)
 *A click on Left half (or Enter): the card shows what you hold, here Ctrl and Win. The next key that is
-not a modifier completes the shortcut.*
+not a modifier completes the shortcut. Left half was already changed to Ctrl+Win+Alt+Q, so the card also
+offers Use default.*
 
 ![Win+D for Left third: a warning](docs/screenshots/shortcuts-3-warning.png)
 *Win+D for Left third: Windows uses it, so the editor asks first. Enter (or Use it) takes it anyway, Esc
 keeps the old key, another shortcut is judged again.*
 
-![Dark theme, one row changed, two rows with the same keys](docs/screenshots/shortcuts-4-dark.png)
+![The layout picker given Ctrl+Win+Alt+P, ready to apply](docs/screenshots/shortcuts-4-apply.png)
+*The end of the list. The layout picker now has Ctrl+Win+Alt+P (`changed`; the line under the list says
+what it was). One change and no conflict, so Apply is on.*
+
+![Dark theme, one row changed, two rows with the same keys](docs/screenshots/shortcuts-5-dark.png)
 *Dark theme. Left half changed to Ctrl+Win+Alt+Q (the bar on the left, `changed`); Centre third given
 Right third's keys, so both are marked `duplicate` and Apply stays off until one of them gets other keys.*
 
@@ -264,10 +269,13 @@ Right third's keys, so both are marked `duplicate` and Apply stays off until one
   `hotkeys.ahk` stays, comments, line endings and the column the actions start in included. The file as it
   was is kept as `hotkeys.ahk.bak` (git-ignored, one generation: your undo). AutoHotkey checks the new file
   (`/Validate`) before the restart. If it refuses it, or the restarted script fails while it starts, the
-  old file is put back, the script runs with it, and the window says why in red. After a good restart a
-  tooltip says `Shortcuts saved: 1 changed. The script was restarted.`
+  old file is put back, the script runs with it, and the window says why in red (and says so if the old
+  file could not be put back). A restarted script that is slow to load is waited for, up to 30 s. After a
+  good restart a tooltip says `Shortcuts saved: 1 changed. The script was restarted.` A file saved with a
+  byte order mark keeps it.
 - **Cancel**, Esc, Alt+F4 or the close button write nothing; with changes the window asks first
-  (`Discard 2 changes?`). **Reset all**, and Delete on a row, put the shipped keys back as pending changes.
+  (`Discard 2 changes?`). **Reset all** puts every shipped key back, Delete on a row or **Use default** on
+  its card puts back that one; all of them as pending changes, written only by Apply.
 - **Lines it does not know.** A row written another way by hand (a key from a variable, a row over two
   lines) is listed read-only with the reason, and its line is never touched. If `SnapModifier` itself is
   written another way, the whole list is read-only. The editor never guesses.

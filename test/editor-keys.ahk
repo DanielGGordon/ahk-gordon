@@ -39,6 +39,15 @@
 ;              backup back and starts once more; the third instance shows the "did not load" banner; old keys work
 ;   readonly   E5   a row written with a variable key: listed read-only with the reason; Enter on it does
 ;              nothing; another row changed and applied: that one line changes, the read-only line is untouched
+;   bom        hotkeys.ahk saved with a byte order mark: every row editable; Apply keeps the mark, one line changes
+;   rofile     E32  hotkeys.ahk read-only: Apply says it could not write it, the backup is not read-only; the
+;              attribute cleared, Apply again works (a read-only backup would block it)
+;   changed    E31  the file loses a row while the window is open, the current row is the last one: Apply (a
+;              click) reads it again with the banner, the current row is the same row by id, no error box
+;   novalidate E30  SNAP_EDITOR_VALIDATE=0 and a syntax error put in by hand: the new instance does not load,
+;              about 3 s later the old one puts the backup back with the banner; AutoHotkey's box closed
+;   slowload   E30b the new instance takes longer than 3 s to load (a large #Include): the old one waits for
+;              it instead of putting the backup back; the new keys are in the file and work
 ;   shots      E34  the README's pictures over the real wallpaper -> C:\ahk-gordon\out\shortcuts-*.png
 ;
 ; hotkeys.ahk is put back to the shipped bytes (and main.ahk restarted) after every part. One JSON line per
@@ -66,7 +75,7 @@ for a in A_Args
     for p in StrSplit(a, ",")
         parts.Push(p)
 if !parts.Length || parts[1] = "all"
-    parts := ["list", "cancel", "apply", "modifier", "conflicts", "leave", "badfile", "startfail", "readonly"]
+    parts := ["list", "cancel", "apply", "modifier", "conflicts", "leave", "badfile", "startfail", "readonly", "bom", "rofile", "changed", "novalidate", "slowload"]
 
 FindMain()
 if !MAIN_PID {
@@ -88,6 +97,11 @@ for part in parts {
             case "badfile":   PartBadFile()
             case "startfail": PartStartFail()
             case "readonly":  PartReadOnly()
+            case "bom":       PartBom()
+            case "rofile":    PartRoFile()
+            case "changed":   PartChanged()
+            case "novalidate": PartNoValidate()
+            case "slowload":  PartSlowLoad()
             case "shots":     PartShots()
             default:          Check("unknown part " part, false)
         }
@@ -122,15 +136,10 @@ Check(name, ok, extra := "") {
     return ok
 }
 
+; every byte, a byte order mark included (FileOpen would step over one)
 ReadBytes(path) {
-    try {
-        f := FileOpen(path, "r")
-        n := f.Length, b := Buffer(n, 0)
-        if n
-            f.RawRead(b, n)
-        f.Close()
-        return b
-    }
+    try
+        return FileRead(path, "RAW")
     return ""
 }
 
@@ -319,7 +328,7 @@ RestoreShipped(part) {
     if changed
         WriteBytes(HK, SHIPPED)
     ; the script must run the shipped file: restarted when the file was changed or the editor is open
-    if changed || Editor() || !FindMain() || part = "startfail" || part = "readonly" || part = "badfile"
+    if changed || Editor() || !FindMain() || part = "startfail" || part = "readonly" || part = "badfile" || part = "novalidate" || part = "slowload"
         StartMain()
     Check("after " part ": hotkeys.ahk is the shipped file", FileText(HK) == SHIPPED_TEXT)
 }
@@ -391,13 +400,13 @@ ClickButton(name) {
     ClickAt(x, y)
 }
 
-; a button of the card (420 x 230 DIP, centred on the list); right = the rightmost button
+; a button of the card (as wide as the list, 230 DIP high, centred on it); right = the rightmost button
 ClickCardButton(which) {
     c := Client(), k := c.k
-    cl := c.l + Round(16 * k) + (Round(528 * k) - Round(420 * k)) // 2
+    cl := c.l + Round(16 * k)
     ct := c.t + Round(46 * k) + (Round(394 * k) - Round(230 * k)) // 2
     y := ct + Round(200 * k)
-    x := which = "right" ? cl + Round(420 * k) - Round(16 * k) - Round(30 * k) : cl + Round(16 * k) + Round(30 * k)
+    x := which = "right" ? cl + Round(528 * k) - Round(16 * k) - Round(30 * k) : cl + Round(16 * k) + Round(30 * k)
     ClickAt(x, y)
 }
 
@@ -523,7 +532,7 @@ TooltipText(hTip) {
 PartList() {
     static EXPECT := "
     (
-All shortcuts~Modifier, held with every key~Ctrl+Win+Alt
+Shared modifier~Modifier, held with every key~Ctrl+Win+Alt
 Snapping~Left half~Ctrl+Win+Alt+Left
 Snapping~Right half~Ctrl+Win+Alt+Right
 Snapping~Top half~Ctrl+Win+Alt+Up
@@ -799,6 +808,10 @@ PartConflicts() {
     Check("conflicts: Win+D asks first with what Windows does", F(v, "state") = "confirm"
         && F(v, "msg") = "Windows uses Win+D: show or hide the desktop. This shortcut would take its place." && F(v, "msgKind") = "warn", {view: v})
     mark := MarkLog()
+    Down("Ctrl"), Sleep(120), Up("Ctrl"), Sleep(250)
+    v := View()
+    Check("conflicts: Ctrl pressed and let go while asking leaves the card on Win+D", F(v, "state") = "confirm" && F(v, "big") = "Win+D", {big: F(v, "big"), state: F(v, "state")})
+    mark := MarkLog()
     Tap("Escape")
     WaitView((v) => F(v, "state") = "list", mark, 2000)
     Check("conflicts: Esc keeps the old key", RowById("SnapKeys/SnapLeftThird").text = "Ctrl+Win+Alt+D")
@@ -1012,61 +1025,227 @@ PartReadOnly() {
     Check("readonly: Apply changes that one line, the read-only line untouched", ms >= 0 && FileText(HK) == want, {diff: J(LineDiff(want, FileText(HK)))})
 }
 
+; ================================================================ files the editor did not expect
+
+ApplyLeftQ(&pid, &mark, &t0) {
+    pid := MAIN_PID
+    CaptureChord("SnapKeys/SnapLeftHalf", CWA, "q")
+    WaitView((v) => F(v, "state") = "list", 0, 2000)
+    mark := MarkLog(), t0 := QPC()
+    ClickButton("apply")
+}
+
+PartBom() {
+    bom := Buffer(SHIPPED.Size + 3, 0)
+    NumPut("uchar", 0xEF, "uchar", 0xBB, "uchar", 0xBF, bom)
+    DllCall("RtlMoveMemory", "ptr", bom.Ptr + 3, "ptr", SHIPPED, "uptr", SHIPPED.Size)
+    WriteBytes(HK, bom)
+    StartMain()
+    PlaceTarget()
+    OpenEditor()
+    rws := Rows(), n := 0
+    for r in rws
+        n += r.editable
+    v := View()
+    Check("bom: a file with a byte order mark is read: 43 rows, every one editable, no banner", rws.Length = 43 && n = 43 && F(v, "banner") = ""
+        , {rows: rws.Length, editable: n, banner: F(v, "banner")})
+    ApplyLeftQ(&pid, &mark, &t0)
+    ms := WaitRestart(pid, mark, t0)
+    b := ReadBytes(HK)
+    want := Replaced(SHIPPED_TEXT, '    ["Left",    SnapLeftHalf],', '    ["q",       SnapLeftHalf],')
+    Check("bom: Apply keeps the byte order mark and changes that one line", ms >= 0 && IsObject(b) && b.Size > 3 && NumGet(b, 0, "uchar") = 0xEF
+        && NumGet(b, 1, "uchar") = 0xBB && NumGet(b, 2, "uchar") = 0xBF && Decode(b) == Chr(0xFEFF) want, {ms: ms})
+}
+
+PartRoFile() {
+    PlaceTarget()
+    OpenEditor()
+    FileSetAttrib("+R", HK)
+    try {
+        ApplyLeftQ(&pid, &mark, &t0)
+        v := WaitView((v) => InStr(F(v, "banner"), "Could not write"), mark, 3000)
+        Check("rofile: Apply on a read-only hotkeys.ahk says it could not write it; nothing changed, same process"
+            , F(v, "banner") = "Could not write hotkeys.ahk (Access is denied). Nothing was changed." && FileText(HK) == SHIPPED_TEXT && FindMain() = pid, {banner: F(v, "banner")})
+        Check("rofile: hotkeys.ahk.bak is not read-only", FileExist(HK ".bak") && !InStr(FileGetAttrib(HK ".bak"), "R")
+            , {attrib: FileExist(HK ".bak") ? FileGetAttrib(HK ".bak") : "none"})
+    } finally
+        FileSetAttrib("-R", HK)
+    mark := MarkLog(), t0 := QPC()
+    ClickButton("apply")
+    ms := WaitRestart(pid, mark, t0)
+    want := Replaced(SHIPPED_TEXT, '    ["Left",    SnapLeftHalf],', '    ["q",       SnapLeftHalf],')
+    Check("rofile: the attribute cleared, Apply again: written, the script restarted", ms >= 0 && FileText(HK) == want, {ms: ms})
+}
+
+PartChanged() {
+    PlaceTarget()
+    OpenEditor()
+    pid := MAIN_PID
+    CaptureChord("SnapKeys/SnapLeftHalf", CWA, "q")
+    WaitView((v) => F(v, "state") = "list", 0, 2000)
+    mark := MarkLog()
+    Tap("End")
+    last := RowIndex("editor")
+    Check("changed: the current row is the last one", WaitView((v) => F(v, "cur") = "row:" last, mark, 2000) != "", {last: last})
+    shorter := Replaced(SHIPPED_TEXT, '    ["Enter",   SnapFull],`n', "")
+    WriteText(HK, shorter)
+    mark := MarkLog()
+    ClickButton("apply")
+    v := WaitView((v) => InStr(F(v, "banner"), "hotkeys.ahk was changed by another program"), mark, 3000)
+    Sleep(300)
+    Check("changed: Apply reads the file again and says so, nothing written, same process", v != "" && FileText(HK) == shorter && FindMain() = pid
+        && !FileExist(HK ".bak"), {banner: F(v, "banner")})
+    Check("changed: no AutoHotkey error box", !WinExist("ahk_class #32770 ahk_pid " pid))
+    v := View(), now := RowIndex("editor")
+    Check("changed: the current row is the same row (by id) in the shorter list", now = last - 1 && F(v, "cur") = "row:" now, {cur: F(v, "cur"), want: now})
+    Check("changed: the pending change is kept", RowById("SnapKeys/SnapLeftHalf").state = "changed")
+}
+
+; AutoHotkey processes started by pid (this test's main.ahk): [pid]
+ChildrenOf(parent) {
+    out := []
+    snap := DllCall("CreateToolhelp32Snapshot", "uint", 2, "uint", 0, "ptr")
+    pe := Buffer(568, 0), NumPut("uint", 568, pe)
+    if DllCall("Process32FirstW", "ptr", snap, "ptr", pe)
+        loop {
+            if NumGet(pe, 32, "uint") = parent && StrGet(pe.Ptr + 44, 260, "UTF-16") = "AutoHotkey64.exe"
+                out.Push(NumGet(pe, 8, "uint"))
+        } until !DllCall("Process32NextW", "ptr", snap, "ptr", pe)
+    DllCall("CloseHandle", "ptr", snap)
+    return out
+}
+
+StartMainNoValidate() {
+    EnvSet("SNAP_EDITOR_VALIDATE", "0")
+    try
+        StartMain()
+    finally
+        EnvSet("SNAP_EDITOR_VALIDATE")
+}
+
+PartNoValidate() {
+    StartMainNoValidate()
+    broken := Replaced(SHIPPED_TEXT, 'Snap.Notify := "problems"', 'Snap.Notify := "problems')
+    WriteText(HK, broken)
+    PlaceTarget()
+    OpenEditor()
+    ApplyLeftQ(&pid, &mark, &t0)
+    v := WaitView((v) => InStr(F(v, "banner"), "The script did not restart"), mark, 12000)
+    ms := Round(QPC() - t0)
+    Check("novalidate: the new instance does not load; after 3 s the old one puts the backup back", F(v, "banner") = "The script did not restart, so hotkeys.ahk was put back as it was."
+        && ms >= 2900, {banner: F(v, "banner"), ms: ms})
+    Check("novalidate: the file is the broken one again, byte for byte; same process", FileText(HK) == broken && FindMain() = pid)
+    rb := LastEv("rollback", mark)
+    Check("novalidate: the roll-back was done by the old instance", InStr(rb, '"by":"old"') && InStr(rb, '"putBack":"ok"'), {log: rb})
+    kids := ChildrenOf(pid), boxes := 0
+    for k in kids {
+        boxes += WinExist("ahk_pid " k) ? 1 : 0
+        ProcessClose(k)
+    }
+    Check("novalidate: the new instance was showing AutoHotkey's error box (closed now)", boxes >= 1, {children: kids.Length})
+    Check("novalidate: the change is still pending", RowById("SnapKeys/SnapLeftHalf").state = "changed")
+}
+
+; a file of n assignments, #Included by hotkeys.ahk: only to make loading the script slow
+SlowInclude(n) {
+    path := ROOT "\run\slow-include.ahk"
+    buf := ""
+    VarSetStrCapacity(&buf, n * 24)
+    loop n
+        buf .= "slowVar" A_Index " := " A_Index "`n"
+    try FileDelete(path)
+    FileAppend(buf, path, "UTF-8-RAW")
+    return path
+}
+
+; How long a script with that include takes to load: /Validate of the real main.ahk, in ms
+LoadMs() {
+    t0 := QPC()
+    RunWait('"' A_AhkPath '" /Validate "' ROOT '\main.ahk"', , "Hide")
+    return Round(QPC() - t0)
+}
+
+PartSlowLoad() {
+    StartMainNoValidate()
+    n := 200000, ms := 0
+    loop 4 {
+        inc := SlowInclude(n)
+        slow := Replaced(SHIPPED_TEXT, "; ---- shortcut editor ---", "#Include *i " inc "`n`n; ---- shortcut editor ---")
+        WriteText(HK, slow)
+        ms := LoadMs()
+        if ms >= 4500
+            break
+        n := Round(n * Max(2, 5000 / Max(ms, 1)))
+    }
+    Check("slowload: the script now takes more than 4.5 s to load", ms >= 4500, {lines: n, loadMs: ms})
+    PlaceTarget()
+    OpenEditor()
+    ApplyLeftQ(&pid, &mark, &t0)
+    ms := WaitRestart(pid, mark, t0, 40000)
+    want := Replaced(slow, '    ["Left",    SnapLeftHalf],', '    ["q",       SnapLeftHalf],')
+    Check("slowload: the new instance replaced the old one after more than 3 s", ms >= 3000, {ms: ms})
+    Check("slowload: the file keeps the new key (no roll-back by the old instance)", FileText(HK) == want && LastEv("rollback", mark) = ""
+        , {rollback: LastEv("rollback", mark)})
+    res := PressAtTarget(CWA, "q")
+    Check("slowload: Ctrl+Win+Alt+Q snaps", res = "left", {result: res})
+    try FileDelete(ROOT "\run\slow-include.ahk")
+}
+
 ; ================================================================ the README's pictures
 
 PartShots() {
     HideTarget()
+    CloseApps()
     outDir := ROOT "\out"
     wa := WorkAreaOf().wa
-    Backdrop() {
-        w := Need(["notepad", "explorer"])
-        notepad := w[1], explorer := w[2]
-        EnsureRestored(explorer), MoveFrame(explorer, wa.l + 30, wa.t + 30, wa.w * 55 // 100, wa.h * 60 // 100)
-        EnsureRestored(notepad), MoveFrame(notepad, wa.l + wa.w * 42 // 100, wa.t + wa.h * 30 // 100, wa.w * 54 // 100, wa.h * 62 // 100)
-        ; each one activated by a click on its caption, as a user does: a window that never had the focus keeps
-        ; a red taskbar button
-        for h in [explorer, notepad] {
-            ToTop(h), Sleep(150)
-            f := FrameOf(h)
-            MouseClick("Left", f.l + f.w * 2 // 3, f.t + 12, 1, 0), Sleep(400)
-        }
-    }
-    Backdrop()
     Park() => MouseMove(wa.r - 2, wa.t + 2, 0)
+    ; the editor's frame and 40 px of wallpaper around it: the README shows the window near its real size
     Shot(name) {
         Park(), Sleep(500)
         StopFlashing()
         Sleep(300)
-        SaveScreenPng(outDir "\" name)
+        f := FrameOf(Editor())
+        sw := DllCall("GetSystemMetrics", "int", 0), sh := DllCall("GetSystemMetrics", "int", 1)
+        l := Max(f.l - 40, 0), t := Max(f.t - 40, 0), r := Min(f.r + 40, sw), b := Min(f.b + 40, sh)
+        SaveScreenPng(outDir "\" name, l, t, r - l, b - t)
     }
     Park()
     OpenEditor()
     Shot("shortcuts-1-list.png")
-    ; the card with Ctrl+Win held
+    ; the card with Ctrl+Win held, on a row that is already changed (so the card offers Use default)
+    CaptureChord("SnapKeys/SnapLeftHalf", CWA, "q")
+    WaitView((v) => F(v, "state") = "list", 0, 2000)
     if StartCapture("SnapKeys/SnapLeftHalf") {
         mark := MarkLog()
         Down("Ctrl"), Sleep(60), Down("LWin"), Sleep(200)
-        WaitView((v) => InStr(F(v, "big"), "Ctrl + Win + ..."), mark, 1500)
+        WaitView((v) => InStr(F(v, "big"), "Ctrl+Win+..."), mark, 1500)
         Shot("shortcuts-2-capture.png")
         Up("LWin"), Sleep(60), Up("Ctrl"), Sleep(200)
         Tap("Escape")
         WaitView((v) => F(v, "state") = "list", mark, 2000)
     }
+    Tap("Delete"), Sleep(200)
+    Check("shots: Delete put Left half back", RowById("SnapKeys/SnapLeftHalf").state = "")
     ; Win+D on Left third: the warning
     v := CaptureChord("SnapKeys/SnapLeftThird", ["LWin"], "d")
     if F(v, "state") = "confirm"
         Shot("shortcuts-3-warning.png")
     Tap("Escape")
     WaitView((v) => F(v, "state") = "list", 0, 2000)
-    Tap("Escape"), Sleep(300)
+    ; ready to apply: the picker on Ctrl+Win+Alt+P, the list scrolled to its end
+    CaptureChord("picker", CWA, "p")
+    WaitView((v) => F(v, "state") = "list", 0, 2000)
+    Tap("End"), Sleep(100), Tap("Up", 7)
+    v := WaitView((v) => F(v, "cur") = "row:" RowIndex("picker"), 0, 2000)
+    if Check("shots: one change, Apply on", F(v, "apply") = "1" && F(v, "summary") = "1 changed", {summary: F(v, "summary")})
+        Shot("shortcuts-4-apply.png")
+    Tap("Escape"), Sleep(150), Tap("Tab"), Sleep(80), Tap("Enter"), Sleep(300)
     ; dark: Windows' app theme to dark for the picture, put back afterwards
     key := "HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
     old := RegRead(key, "AppsUseLightTheme", 1)
     RegWrite(0, "REG_DWORD", key, "AppsUseLightTheme")
     try {
-        CloseApps()                                     ; open again in the dark theme: Explorer does not repaint all of itself
         Sleep(1000)
-        Backdrop()
         Park()
         OpenEditor()
         CaptureChord("SnapKeys/SnapLeftHalf", CWA, "q")
@@ -1075,36 +1254,13 @@ PartShots() {
         Tap("Enter")
         WaitView((v) => F(v, "state") = "list", 0, 2000)
         Tap("Home"), Tap("Down", RowIndex("SnapKeys/SnapCenterThird") - 1)
-        Shot("shortcuts-4-dark.png")
+        Shot("shortcuts-5-dark.png")
         Tap("Escape"), Sleep(150), Tap("Tab"), Sleep(80), Tap("Enter"), Sleep(300)
     } finally {
         RegWrite(old, "REG_DWORD", key, "AppsUseLightTheme")
         Sleep(1000)
     }
-    CloseApps()
-    Out({shots: "shortcuts-1-list.png shortcuts-2-capture.png shortcuts-3-warning.png shortcuts-4-dark.png"})
-}
-
-Need(kinds) {
-    have := Map()
-    for e in ReadRegistry()
-        have[e.kind] := e.hwnd
-    miss := ""
-    for k in kinds
-        if !have.Has(k)
-            miss .= " " k
-    if miss != "" {
-        RunWait(A_ComSpec ' /c ""' A_AhkPath '" /ErrorStdOut "' A_ScriptDir '\apps.ahk" open' miss ' > C:\ahk-gordon\run\apps-open.log 2>&1"', , "Hide")
-        for e in ReadRegistry()
-            have[e.kind] := e.hwnd
-    }
-    out := []
-    for k in kinds {
-        if !have.Has(k)
-            throw Error("could not open " k)
-        out.Push(have[k])
-    }
-    return out
+    Out({shots: "shortcuts-1-list.png shortcuts-2-capture.png shortcuts-3-warning.png shortcuts-4-apply.png shortcuts-5-dark.png"})
 }
 
 CloseApps() {
