@@ -4,9 +4,9 @@ Written 2026-11-18 for stock AutoHotkey v2.0 (v2.0.30 on the test VM), on top of
 ([`design.md`](design.md)) and the multi-window layouts (its section 19). This is the build specification
 of "save where every window is, bring them all back".
 
-**Status: design, with the hard parts probed on the VM.** Section 12 lists what was measured (the taskbar
-read, the hotkeys, the monitor question). Everything else is specification; times are targets until the
-build measures them.
+**Status: built and tested on the VM** (`lib/snap-save.ahk`, `lib/taskbar.ahk`, `Snap.ToRect`). Section 12
+lists what the design stage measured, section 17 what the build changed and measured. Where the two
+disagree, section 17 wins.
 
 In short:
 
@@ -815,3 +815,120 @@ Each is one line to change.
 - **Unrelated windows stay where they are**, also when they now lie behind the restored ones. They are not
   minimized.
 - **Square corners** only for windows that had them when saved.
+
+## 17. What the build changed and measured
+
+Built 2026-11-18 on the VM of section 12 (Windows 11 Pro, one monitor 1280x800 at 100%, AutoHotkey 2.0.30,
+everything elevated). Another thread was running a dev server, an Electron app and builds on the shared VM
+at the same time, so the times below are on a loaded machine.
+
+### Changes against the sections above
+
+- **Focus (6.5).** `SetForegroundWindow` from `main.ahk` failed after every restore (the hotkey came from a
+  synthetic key event; the script is in the background). `WinActivate` then worked but took 83 ms, most of
+  it `A_WinDelay`. The restore now calls `SetForegroundWindow` with its input attached to the foreground
+  window's thread and the target's thread (`AttachThreadInput`), and only if that fails `WinActivate` with
+  `SetWinDelay(-1)` for the hotkey's thread. Not when the foreground window is hung (attaching to a hung
+  thread can block). With Windows Terminal in front before the press the attached call worked every time
+  (26 ms); with Paint in front it failed every time and `WinActivate` took 85 to 130 ms (its fallbacks;
+  `SwitchToThisWindow` was tried in between and did not help). The log line says which way it went
+  (`focus`: `set`, `attached`, `activated`, `failed`, `had`, `none`).
+- **`ToRect` with `activate: false` (8).** Windows activated windows brought back from minimized with
+  `SW_SHOWNOACTIVATE` in some runs (every one of eight apps in two runs of `save-test.ahk torect`, at D1 and
+  at D4) and in none of others, with nothing different in the calls. `_Place` now notes the foreground
+  window before it leaves minimized and, when the window it brought back took the foreground anyway, gives
+  it back (`SetForegroundWindow`). After that, two runs in a row passed. `ToCell` is unchanged (it activates
+  on purpose).
+- **Focus before stacking (6.5).** With the stacking first and the focus last, one round trip in eight left
+  Paint (the window in front before the press, not part of the arrangement) second from the top, above
+  seven restored windows. The focus is now set first, then the restored windows are raised in their order,
+  and the stacking is checked again and raised once more if it is still not right (`raised` in the log:
+  how many raising passes ran).
+- **Fixed-size windows (6.4, section 9).** A matched window without a sizing border (Character Map) whose
+  frame size differs from the saved one is given its saved size first (`SetWindowPos`, no move); `ToRect`
+  then only moves it. Seen in the screenshots: a scramble had resized Character Map (`SetWindowPos` can), and
+  without this the restore left it wider. Fills are not resized this way: they keep the size they insist on
+  and are anchored, as specified.
+- **Tooltips (3).** During a restore `Snap.Notify` is switched off, so that a per-window message of `ToRect`
+  (whose hide timer would cut the summary short at 1.5 s) never appears; the one summary tooltip stays
+  2.5 s (`SnapSave.TipMs`).
+- **The file (4).** A file that disappeared since it was last read counts as changed: the three slots are
+  empty (a deleted file is not resurrected from memory). After a failed write the memory is kept and the
+  file is not read again until a write succeeds.
+- **The taskbar (7, 10).** `Taskbar.Init` creates the UI Automation object, the condition, the cache
+  request and the app resolver when `main.ahk` starts; nothing reads the taskbar before a restore needs it.
+- **The log (6.6)** has two more fields: `stages` (ms since the start of the restore at each step: `windows`,
+  `matched`, `filled` when the taskbar was read, `prestaged`, `placed`, `waited`, `stacked`, `focus`) and
+  `focus`. `moved` is true for a window that `Snap.Prestage` moved too, not only for one `ToRect` moved.
+- **Tier 1 among several (6.1)**: the first live window in stacking order with the same title wins, unless a
+  later one also has the same class and the first does not.
+
+### Measured
+
+Through the real keys (`save-keys.ahk`), time = key-down event to the last change of any watched window's
+frame or state, read from another process:
+
+| Case | Key to last window | In the script (to the focus set) |
+| --- | --- | --- |
+| Save, 8 windows (L8) | 17 to 34 ms to the file written | 8 to 30 ms |
+| Restore, 8 windows: two halves, four floating, one to maximize, one to minimize, one back from minimized, one from maximized (L9) | 191 to 270 ms | 289 to 316 ms with the focus set through attached input, 312 to 471 ms when `WinActivate` had to (Paint in front before the press) |
+| The same at D4 (1920x1080, 150%) | worst 285 ms (median of all restores of the run 140 ms) | not collected |
+| Restore, 6 floating windows (L15, L16a) | 127 to 129 ms | 150 to 209 ms |
+| Restore by title, 9 windows, most already in place (L10) | 29 ms | 90 ms |
+| Restore with two spots filled from the taskbar (L11) | 174 to 182 ms (taskbar read 134 to 140 ms, the first in that `main.ahk`) | 200 to 239 ms |
+| Restore with one spot filled, one empty (L12) | 79 to 129 ms (taskbar read 37 to 41 ms) | 111 to 145 ms |
+| Restore with a window that does not answer (L18a, 10 windows) | 78 to 131 ms | 151 to 195 ms |
+| Restore with the picker panel open (L21, 9 windows, most in place) | 51 ms | 106 ms |
+
+Where the time goes in the slowest round trip (`stages`, ms): windows and app ids 5, matching 6, the
+asynchronous moves of `Snap.Prestage` done at 85 to 113, every `ToRect` done at 208 to 267 (Notepad back from
+minimized: 50 to 100 ms in one `ToRect`, because `Prestage` leaves minimized windows to `ToRect`), stacking
+38 to 58 ms, focus 26 ms (85 to 130 ms through `WinActivate`). The frames are all in place before the focus
+and the stacking, which is what the 400 ms criterion measures (worst 270 ms at D1, 285 ms at D4); the whole
+press including focus and stacking took up to 471 ms in the worst case (one run, with its frames done at 314
+ms in the script).
+
+`Snap.ToRect` alone (`save-test.ahk torect`, eight apps, six rectangles each, from maximized, from
+minimized without activation): every frame exact or anchored as `size-limit` (Calculator's 502 px minimum
+height), worst 123 ms, the foreground window kept every time.
+
+The taskbar read (`save-test.ahk taskbar`): 10 buttons (Explorer, Edge and Store pinned) read in 93 ms the
+first time in a new process (1551 ms once, the first read after the VM had just booted with Defender
+scanning), `Taskbar.Order` of 8 windows 44 to 108 ms with the app resolver, 44 ms without; both gave the
+buttons' order, the two runs differed only in the order of the last two windows (VS Code, Calculator),
+whose ids only the resolver knows.
+
+### Test plan: what ran
+
+`save-test.ahk model,file` (L1 to L4), `torect` (L5 without charmap, the 300 x 200 Edge case and the
+D4 run), `taskbar` (L7 without the Win+digit comparison); `save-keys.ahk` `empty` (L14), `roundtrip` (L8,
+L9, L9c, with the square corners of the two snapped halves), `slots` (L15, L20), `restart` (L16a), `titles`
+(L10 b and c; a by the unchanged windows of the same run), `fill` (L11, L12), `hung` (L18a), `picker` (L21),
+`none` (L13), `shots` (L25).
+L17 is covered inside L9 (entries maximized and minimized from windows that were normal; entries normal from
+windows that were maximized and minimized). L24's `Replaced the one from` line is checked in L15; the
+`.bak` file's bytes are not.
+
+Not run: L16b (every window closed and opened again), L18b (a fill candidate that does not answer), L19
+(fills that cannot take the spot), L22 (20 presses in a row), L23 (the display changed between save and
+restore), L7's Win+digit cross-check, and the three manual checks M1 to M3 on a PC with two monitors. **Two
+real monitors were not tested.**
+
+D4 (1920x1080 at 150%), the display set by hand and put back to 1280x800 at 100% afterwards: `save-keys.ahk
+all` passed (worst 285 ms, median 140 ms); `save-test.ahk torect` failed only its eight "not activated"
+checks, before the `ToRect` fix above, and was not run again at D4 after it.
+
+`test/run-all.sh D1` with all of this in it: every saved-arrangement step passed (`save-test.ahk`
+model, file, taskbar, torect; `save-keys.ahk all`, worst 199 ms, median 120 ms), and so did `split-keys`,
+`snap-keys`, `keytip`, the picker's pixel, model, gone and gdi tests and scenarios 21 and 21b. Three
+timing checks of the older tests failed: scenario 10 (one snap call 756 ms), scenario 14 (Notepad and Edge
+leaving maximized and minimized: pixels on the cell after 434 to 816 ms) and the picker's P17 (worst opening
+102 ms). The VM was loaded by another thread's builds at the time (Defender at 4000+ CPU seconds, memory
+compression). An A/B run of scenarios 10 and 14 straight after, alternating this branch's `lib\snap.ahk` and
+`lib\win32.ahk` with `main`'s (two rounds each): scenario 10 passed once with this branch and failed three
+times, once with this branch and twice with `main`, each time with the same 56 gap pixels in its step 1;
+scenario 14 failed once with this branch (pixels never on the cell within its watch) and passed three times,
+once with this branch and twice with `main`. `Snap.ToCell`'s path is unchanged apart from one `IsObject`
+test, and `main`'s library fails the same way on the same machine, so these are the loaded VM, not the
+change; a clean D1 run of the older tests on an idle VM was not obtained on this day.
+
