@@ -102,6 +102,43 @@ class Win32 {
         return dx
     }
 
+    ; the monitor a rectangle is on (most area; nearest when on none)
+    static MonitorOfRect(rect) {
+        rc := Buffer(16, 0)
+        NumPut("int", rect.l, "int", rect.t, "int", rect.r, "int", rect.b, rc)
+        return DllCall("MonitorFromRect", "ptr", rc, "uint", 2, "ptr")              ; MONITOR_DEFAULTTONEAREST
+    }
+
+    ; Every monitor, sorted by left edge, then top edge: [{hmon, name, id, primary, mon, work, dpi}]. name is
+    ; the GDI device name (\\.\DISPLAY1, may be renumbered after docking), id the monitor's hardware interface
+    ; path (EnumDisplayDevicesW with EDD_GET_DEVICE_INTERFACE_NAME; "" when Windows gives none).
+    static Monitors() {
+        static cb := CallbackCreate((hmon, hdc, prc, lp) => (ObjFromPtrAddRef(lp).Push(hmon), 1), "F", 4)
+        hs := []
+        DllCall("EnumDisplayMonitors", "ptr", 0, "ptr", 0, "ptr", cb, "ptr", ObjPtr(hs))
+        out := []
+        for hmon in hs {
+            mi := Buffer(104, 0)                                                    ; MONITORINFOEXW
+            NumPut("uint", 104, mi)
+            if !DllCall("GetMonitorInfoW", "ptr", hmon, "ptr", mi)
+                continue
+            name := StrGet(mi.Ptr + 40, 32, "UTF-16")
+            dd := Buffer(840, 0)                                                    ; DISPLAY_DEVICEW
+            NumPut("uint", 840, dd)
+            id := DllCall("EnumDisplayDevicesW", "str", name, "uint", 0, "ptr", dd, "uint", 1) ? StrGet(dd.Ptr + 328, 128, "UTF-16") : ""
+            out.Push({hmon: hmon, name: name, id: id, primary: NumGet(mi, 36, "uint") & 1
+                , mon: Win32.RectFromBuf(mi, 4), work: Win32.RectFromBuf(mi, 20), dpi: Win32.MonitorDpi(hmon)})
+        }
+        ; insertion sort: a handful of monitors
+        loop out.Length - 1 {
+            i := A_Index + 1, v := out[i], k := i - 1
+            while k >= 1 && (out[k].mon.l > v.mon.l || out[k].mon.l = v.mon.l && out[k].mon.t > v.mon.t)
+                out[k + 1] := out[k], k--
+            out[k + 1] := v
+        }
+        return out
+    }
+
     ; ------------------------------------------------------------ placement and positioning
 
     ; WINDOWPLACEMENT (44 bytes): flags @4, showCmd @8, rcNormalPosition @28 (workspace coordinates)

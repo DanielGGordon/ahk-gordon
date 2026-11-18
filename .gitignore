@@ -1,2 +1,6 @@
 test/artifacts/
 __pycache__/
+/saved-arrangements.ini
+/saved-arrangements.ini.bak
+/saved-arrangements.ini.tmp
+/saved-arrangements.ini.bad
