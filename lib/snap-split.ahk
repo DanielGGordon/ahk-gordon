@@ -491,8 +491,10 @@ SnapSplitSixWay() => SnapSplit.Apply("SixWay")
 SnapSplitBind(modifier, table) {
     SnapSplit.Init()
     for row in table {
-        Hotkey(modifier row[1], _SnapSplitAction(row[1], row[2]), "B")
-        Hotkey("~*" row[1] " up", _SnapSplitRelease(row[1]))      ; any release of the key, passed on unchanged
+        hk := Shortcut.Hotkey(modifier, row[1]), key := Shortcut.Key(row[1])
+        Hotkey(hk, _SnapSplitAction(key, row[2]), "B")
+        Hotkey("~*" key " up", _SnapSplitRelease(key))            ; any release of the key, passed on unchanged
+        Shortcut.Register(hk)
     }
 }
 

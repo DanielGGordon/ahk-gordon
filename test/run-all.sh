@@ -17,6 +17,8 @@
 # The multi-window layouts (docs/design.md section 19): split-keys.ahk all at D1 and D4 through main.ahk.
 # The saved arrangements (docs/layouts-save-design.md section 13): save-test.ahk model,file,taskbar at D1 and
 # torect at D1 and D4 (in process); save-keys.ahk all at D1 and D4 (the real F-keys through main.ahk).
+# The shortcut editor (docs/shortcut-editor-design.md section 11): editor-test.ahk all at D1 (reader, writer,
+# findings in process), editor-keys.ahk all at D1 and D4 (the real window through main.ahk).
 # Output: test/artifacts/run-<stamp>/<display>.jsonl plus the screenshots of every measured layout.
 # The display goes back to 1280x800 at 100% at the end. Exit code 1 if anything failed.
 # Needs the VM up (`winvm up`); never shuts it down.
@@ -106,6 +108,7 @@ for d in $DISPLAYS; do
   fi
   if [ "$d" = D1 ]; then
     step "$d-save-model" "$d-save.jsonl" save-test.ahk model,file,taskbar
+    step "$d-editor-test" "$d-editor.jsonl" editor-test.ahk all
   fi
   if [ "$d" = D1 ] || [ "$d" = D4 ]; then
     step "$d-save-torect" "$d-save.jsonl" save-test.ahk torect
@@ -128,6 +131,10 @@ for d in $DISPLAYS; do
     # SNAP_SAVE_LOG / SNAP_SAVE_FILE)
     ./vm.sh main >/dev/null; sleep 3
     step "$d-save-keys" "$d-save.jsonl" save-keys.ahk all "tag=$d"
+    # the shortcut editor: the real window, Apply, the restart, the roll-backs (it restarts main.ahk itself and
+    # puts hotkeys.ahk back to the shipped file after every part)
+    ./vm.sh main >/dev/null; sleep 3
+    step "$d-editor" "$d-editor.jsonl" editor-keys.ahk all
     ./vm.sh main-stop >/dev/null 2>&1
   fi
   ./vm.sh pullout "${OUT#artifacts/}/$d" >/dev/null 2>&1 || true

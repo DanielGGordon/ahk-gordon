@@ -1020,16 +1020,15 @@ SnapRestoreSlot(n) => SnapSave.Restore(n)
 SnapSaveBind(modifier, table) {
     SnapSave.Init()
     SnapSplit.Init()
-    names := ""
-    for c in StrSplit(modifier)
-        names .= c = "^" ? "Ctrl+" : c = "#" ? "Win+" : c = "!" ? "Alt+" : c = "+" ? "Shift+" : ""
     for row in table {
         if !(row[2] = "save" || row[2] = "restore")
             throw ValueError("SnapSaveBind: action must be save or restore, not " row[2], -1)
+        hk := Shortcut.Hotkey(modifier, row[1]), key := Shortcut.Key(row[1])
         if row[2] = "save" && !SnapSave.SaveKeys.Has(row[3])
-            SnapSave.SaveKeys[row[3]] := names row[1]
-        Hotkey(modifier row[1], _SnapSaveAction(row[1], row[2], row[3]), "B")
-        Hotkey("~*" row[1] " up", _SnapSplitRelease(row[1]))
+            SnapSave.SaveKeys[row[3]] := Shortcut.Text(hk)
+        Hotkey(hk, _SnapSaveAction(key, row[2], row[3]), "B")
+        Hotkey("~*" key " up", _SnapSplitRelease(key))
+        Shortcut.Register(hk)
     }
 }
 
