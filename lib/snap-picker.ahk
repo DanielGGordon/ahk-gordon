@@ -56,7 +56,7 @@ class SnapPicker {
     static _bmpW := 0, _bmpH := 0, _fontDpi := 0
     static _geo := "", _pal := "", _themeName := "", _title := "", _rc := 0
     static _pressed := "", _pressedOver := false, _capture := false
-    static _closing := false, _opening := false, _keyHeld := false, _heldTimer := 0
+    static _closing := false, _opening := false, _keyHeld := false, _heldKey := "", _heldTimer := 0
     static _openPt := "", _lastPt := "", _tracking := false, _switch := ""
     static _byId := Map(), _inited := false, _t0 := 0, _geoKey := "", _renderMs := 0
     static _handTo := 0, _handToT := 0, _handToTimer := 0, _fgCb := 0, _fgHook := 0, _bmpShownW := 0, _bmpShownH := 0
@@ -122,12 +122,16 @@ class SnapPicker {
         OnExit(ObjBindMethod(SnapPicker, "_OnExit"))
     }
 
-    ; The hotkey's function: open, or close when open. A held key's repeats do nothing (section 5.6).
-    static Toggle(*) {
+    ; The hotkey's function: open, or close when open. A held key's repeats do nothing (section 5.6): until
+    ; `key` is released, a press of any picker key is ignored. `key` is the key that was pressed, without
+    ; its modifiers ("F24" for keyboard-keys.ahk's Shift+Alt+F24); "" means the picker key (SnapPicker.Key).
+    static Toggle(key := "") {
         t0 := Win32.QPC()
+        if !this._inited
+            this.Init()                          ; creates the timer _HeldTick runs on
         if this._keyHeld
             return
-        this._keyHeld := true
+        this._keyHeld := true, this._heldKey := key != "" ? key : this.Key
         SetTimer(this._heldTimer, 20)
         this.Open("A", t0)
     }
@@ -1118,7 +1122,7 @@ class SnapPicker {
     }
 
     static _HeldTick() {
-        if !GetKeyState(this.Key, "P") {
+        if !GetKeyState(this._heldKey, "P") {
             this._keyHeld := false
             SetTimer(this._heldTimer, 0)
         }
@@ -1164,7 +1168,9 @@ class SnapPicker {
 }
 
 ; Opens the picker for the active window, or closes it when it is open (keyboard-keys.ahk binds it to a key).
-SnapOpenPicker() => SnapPicker.Toggle()
+; key: the key the hotkey was pressed with, alone or as the hotkey's name ("F24" or "!+F24"), so that holding
+; it down opens the picker once; "" = the picker key. So Hotkey("!+F24", SnapOpenPicker) works too.
+SnapOpenPicker(key := "") => SnapPicker.Toggle(key != "" ? Shortcut.Key(key) : "")
 
 ; Bind the picker key under the snap modifier (Ctrl+Win+Alt + Space by default), build the footer's key
 ; hints from the snap key table (rows [key, action]; an action is a function named Snap<LayoutName> or a

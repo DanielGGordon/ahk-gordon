@@ -75,8 +75,8 @@ KeyboardKeysBind(table) {
                 k := Shortcut.Key(r.key)
                 Hotkey(r.key, _SnapSplitAction(k, r.action), "B")
                 Hotkey("~*" k " up", _SnapSplitRelease(k))
-            case "picker":
-                Hotkey(r.key, (*) => SnapOpenPicker())
+            case "picker":                                     ; held down, its key's repeats do nothing
+                Hotkey(r.key, (thisHotkey) => SnapOpenPicker(thisHotkey))
         }
         Shortcut.RegisterKeyboard(r.key, r.action.Name)
     }

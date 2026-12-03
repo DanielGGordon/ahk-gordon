@@ -350,7 +350,10 @@ something else on the keyboards and are never bound here.
 On the test VM, with the chords sent by another program through a running `main.ahk`, every one of the 28
 snap chords put Notepad and Explorer exactly on their cells (medians 8 and 5 ms, worst 42 ms), the six
 layout chords filled the screen as Ctrl+Win+Alt+1 to 6 do, and Shift+Alt+F24 opened and closed the picker.
-Not tested: the real keyboards themselves.
+Held down past the keyboard's auto-repeat delay, a layout chord arranges once and Shift+Alt+F24 opens the
+picker once and leaves it open (before this was fixed, every repeat of F24 opened or closed it again). The
+VM's keyboard cannot hold F24 down, so the test marks the key as physically down itself (`test/README.md`,
+`picker-keys.ahk hold`). Not tested: the real keyboards themselves.
 
 ## Use it from your own script
 
