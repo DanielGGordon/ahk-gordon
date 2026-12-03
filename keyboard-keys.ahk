@@ -17,8 +17,11 @@
 ; Keep it that way:
 ;   - one binding per line:  ["<key>", <action>],   optionally followed by a ; comment
 ;   - <key>: modifiers ^ (Ctrl) ! (Alt) + (Shift) # (Win), each at most once, then one key name; no $ * ~ < >
-;   - <action>: the bare name of a global function: Snap<Layout>, SnapSplit<Split> or SnapOpenPicker
+;   - <action>: the bare name of a global function: Snap<Layout>, SnapSplit<Split> or SnapOpenPicker, spelled
+;     with the same capitals as the function's definition (SnapTopLeftQuarter, not snapTopLeftQuarter)
 ;   - only blank lines and ; comment lines may sit between the rows; no row spans two lines
+;   - the table's closing ] stays alone at the start of its line, as below
+;   - keep no other copy of this table in the file, also not one commented out with /* */
 KeyboardKeys := [
     ; key          action                      ; where it sits in the 3 x 3 block F13-F21 (F22-F24: extras)
     ; Ctrl+Shift+Alt: a tap on the keyboards' "Windows navigation" layer

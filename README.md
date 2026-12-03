@@ -335,13 +335,23 @@ something else on the keyboards and are never bound here.
   so keep the row shape of the three tables (the FORMAT note at the top of `keyboard-keys.ahk` says what it
   accepts); a row it cannot read is an error there, never a wrong picture. The Studio reads its own clone of
   this repository: after a change here is merged, pull that clone (its README, "Service shortcuts").
+- **The Studio reads the committed files only.** It cannot see the `hotkeys.ahk` of a given PC, which the
+  shortcut editor changes on that PC and which may never be committed. So when `hotkeys.ahk` on a PC has
+  taken one of these chords (the next point), the Studio still shows that key with the snap's name and
+  picture, while on that PC the key does what `hotkeys.ahk` says.
 - **A chord `hotkeys.ahk` already uses** stays `hotkeys.ahk`'s: the keyboard row is skipped and a tooltip
-  at start names it. The shortcut editor warns before it gives one of its rows a keyboard chord.
+  at start names it. The shortcut editor warns before it gives one of its rows a keyboard chord, and keeps
+  warning about a row that has one, also after the restart that made the keyboard row skipped.
 - **A mistake in the file** (a key without its own modifiers, a function that is not a snap, a layout or
   the picker, the same chord twice) shows AutoHotkey's error box at start, naming the row; no keyboard key
-  is bound, and the keys of `hotkeys.ahk` still work. The shortcut editor never writes
-  this file, and `main.ahk` includes it after `hotkeys.ahk`, so the editor's roll-back after an Apply never
-  undoes `hotkeys.ahk` for a mistake made here.
+  is bound, and the keys of `hotkeys.ahk` still work. The shortcut editor never writes this file, and
+  `main.ahk` includes it after `hotkeys.ahk`, so a mistake here that only shows while the script starts
+  (all of the above) never makes the editor undo an Apply to `hotkeys.ahk`. A mistake that stops
+  AutoHotkey from reading the file at all (a missing quote or bracket) is different: before it restarts the
+  script, the editor has AutoHotkey check the whole script (`/Validate`), that check fails, and the editor
+  puts the old `hotkeys.ahk` back and does not restart. Its red banner then names this file and quotes
+  AutoHotkey's error with its line (`AutoHotkey does not accept keyboard-keys.ahk, so hotkeys.ahk was put
+  back as it was: keyboard-keys.ahk (25): ...`). Fix the mistake here and apply again.
 - The keyboard keys are not in the shortcut editor's list and not in the picker's footer hints.
 - The Alt release race of *Hotkeys* above applies to the Shift+Alt and Ctrl+Shift+Alt chords: a keyboard
   sends the whole chord in a few milliseconds, so Notepad may now and then show its access-key badges after

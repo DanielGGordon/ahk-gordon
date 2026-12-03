@@ -36,6 +36,10 @@
 ;              banner says the file changed; one key changed, Apply: AutoHotkey's check fails, the file is put
 ;              back (equal to the broken file), the banner quotes AutoHotkey's error with its line, same process,
 ;              the old keys still work, the change still pending
+;   badkeys    keyboard-keys.ahk broken by hand while the script runs (a missing quote): one key of hotkeys.ahk
+;              changed, Apply: AutoHotkey's check fails on keyboard-keys.ahk, hotkeys.ahk is put back (the shipped
+;              bytes), the banner names keyboard-keys.ahk and quotes AutoHotkey's error with its line, same
+;              process, the change still pending; keyboard-keys.ahk is put back afterwards
 ;   startfail  E29  a line in hotkeys.ahk that throws once at start after the Apply: the new instance puts the
 ;              backup back and starts once more; the third instance shows the "did not load" banner; old keys work
 ;   readonly   E5   a row written with a variable key: listed read-only with the reason; Enter on it does
@@ -61,6 +65,7 @@ DetectHiddenWindows(false)
 
 ROOT := "C:\ahk-gordon"
 HK := ROOT "\hotkeys.ahk"
+KK := ROOT "\keyboard-keys.ahk"
 EDLOG := ROOT "\out\editor.jsonl"
 FAILS := 0, CHECKS := 0
 CWA := ["Ctrl", "LWin", "Alt"]
@@ -70,13 +75,14 @@ if !IsObject(SHIPPED) {
     ExitApp(1)
 }
 SHIPPED_TEXT := Decode(SHIPPED)
+KK_SHIPPED := ReadBytes(KK)
 
 parts := []
 for a in A_Args
     for p in StrSplit(a, ",")
         parts.Push(p)
 if !parts.Length || parts[1] = "all"
-    parts := ["list", "cancel", "apply", "modifier", "conflicts", "leave", "badfile", "startfail", "readonly", "bom", "rofile", "changed", "novalidate", "slowload"]
+    parts := ["list", "cancel", "apply", "modifier", "conflicts", "leave", "badfile", "badkeys", "startfail", "readonly", "bom", "rofile", "changed", "novalidate", "slowload"]
 
 FindMain()
 if !MAIN_PID {
@@ -96,6 +102,7 @@ for part in parts {
             case "conflicts": PartConflicts()
             case "leave":     PartLeave()
             case "badfile":   PartBadFile()
+            case "badkeys":   PartBadKeys()
             case "startfail": PartStartFail()
             case "readonly":  PartReadOnly()
             case "bom":       PartBom()
@@ -118,6 +125,8 @@ ExitApp(FAILS ? 1 : 0)
 
 AtExit(*) {
     try TARGET.Destroy()
+    if IsSet(KK_SHIPPED) && IsObject(KK_SHIPPED) && !(Decode(ReadBytes(KK)) == Decode(KK_SHIPPED))
+        try WriteBytes(KK, KK_SHIPPED)
     if !(Decode(ReadBytes(HK)) == SHIPPED_TEXT)
         try WriteBytes(HK, SHIPPED)
 }
@@ -329,7 +338,7 @@ RestoreShipped(part) {
     if changed
         WriteBytes(HK, SHIPPED)
     ; the script must run the shipped file: restarted when the file was changed or the editor is open
-    if changed || Editor() || !FindMain() || part = "startfail" || part = "readonly" || part = "badfile" || part = "novalidate" || part = "slowload"
+    if changed || Editor() || !FindMain() || part = "startfail" || part = "readonly" || part = "badfile" || part = "badkeys" || part = "novalidate" || part = "slowload"
         StartMain()
     Check("after " part ": hotkeys.ahk is the shipped file", FileText(HK) == SHIPPED_TEXT)
 }
@@ -968,6 +977,30 @@ PartBadFile() {
     Tap("Escape"), Sleep(150), Tap("Tab"), Sleep(80), Tap("Enter"), Sleep(300)
     res := PressAtTarget(CWA, "Left")
     Check("badfile: the old Ctrl+Win+Alt+Left still works", res = "left", {result: res})
+}
+
+; keyboard-keys.ahk is not the editor's file, but main.ahk includes it, so AutoHotkey's check of the script
+; fails on a mistake there too: the banner must name that file, not blame hotkeys.ahk
+PartBadKeys() {
+    pid := MAIN_PID
+    try {
+        WriteText(KK, Replaced(Decode(KK_SHIPPED), '["^!+F13",', '["^!+F13,'))
+        PlaceTarget()
+        OpenEditor()
+        CaptureChord("SnapKeys/SnapLeftHalf", CWA, "q")
+        WaitView((v) => F(v, "state") = "list", 0, 2000)
+        mark := MarkLog()
+        ClickButton("apply")
+        v := WaitView((v) => InStr(F(v, "banner"), "AutoHotkey does not accept"), mark, 4000)
+        Check("badkeys: the check fails and the banner names keyboard-keys.ahk with AutoHotkey's error and its line", RegExMatch(F(v, "banner")
+            , "^AutoHotkey does not accept keyboard-keys\.ahk, so hotkeys\.ahk was put back as it was: keyboard-keys\.ahk \(\d+\): "), {banner: F(v, "banner")})
+        Check("badkeys: hotkeys.ahk is put back (the shipped bytes)", FileText(HK) == SHIPPED_TEXT)
+        Check("badkeys: same process", FindMain() = pid)
+        Check("badkeys: the change is still pending", RowById("SnapKeys/SnapLeftHalf").state = "changed")
+        Tap("Escape"), Sleep(150), Tap("Tab"), Sleep(80), Tap("Enter"), Sleep(300)
+    } finally
+        WriteBytes(KK, KK_SHIPPED)
+    Check("badkeys: keyboard-keys.ahk is put back", Decode(ReadBytes(KK)) == Decode(KK_SHIPPED))
 }
 
 PartStartFail() {

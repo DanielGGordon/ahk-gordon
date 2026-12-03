@@ -746,7 +746,10 @@ with its time:
    window and the pending changes, banner in `danger`: `AutoHotkey does not accept the new hotkeys.ahk,
    so it was put back as it was: hotkeys.ahk (23): Missing """`. The editor cannot cause a load error
    itself (it only writes key names between existing quotes), so this means the file, or another file of
-   the script, was already broken; the banner's text is AutoHotkey's own first error line.
+   the script, was already broken; the banner's text is AutoHotkey's own first error line. When that line
+   is in another file of the script (a mistake in `keyboard-keys.ahk`, which `main.ahk` includes), the
+   banner names that file instead of blaming `hotkeys.ahk`: `AutoHotkey does not accept keyboard-keys.ahk,
+   so hotkeys.ahk was put back as it was: keyboard-keys.ahk (25): ...`.
 6. **Mark.** Write `hotkeys.ahk.applied`: time, number of changed rows, size and a checksum of the new
    file. The next instance reads and deletes it (section 8.3).
 7. **Restart.** `Reload()`. Buttons disabled, summary `Restarting...`. A 3 s timer is armed (section 8.2).
