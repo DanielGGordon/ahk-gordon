@@ -9,6 +9,7 @@
 ;   test/vm.sh run split-keys.ahk layouts,minimized [tag=D1] [keys=2,4]   some parts (keys=: only those layouts); parts:
 ;   test/vm.sh run split-keys.ahk layouts keys=keyboard[,2,4]   the same, each layout pressed with its chord of
 ;              keyboard-keys.ahk (Ctrl+Shift+Alt+F22 ...) instead of Ctrl+Win+Alt+1..6
+;   test/vm.sh run split-keys.ahk held keys=keyboard   the held-key part with those chords
 ;
 ;   layouts    each of the six keys with its own mix of apps: decoy windows activated first, then the chosen
 ;              ones in a known order; the press must take exactly the chosen ones, put each on its place
@@ -758,14 +759,19 @@ PartRefused() {
 
 ; Held keys: auto-repeat (key-down events with no key-up between) splits once. A release and a new press while
 ; the layout is still running (six maximized windows, the slow case) are a second press: the windows rotate.
+; keys=keyboard: the same with keyboard-keys.ahk's chords for those layouts (Ctrl+Shift+F22, Ctrl+Shift+F23).
 PartHeld() {
+    global HELD
     w := Need(["explorer", "regedit", "vscode"])
     Prepare(w, [])
     NewLog()
+    HELD := OWN ? KEYBOARD["3"].Clone() : ["Ctrl", "LWin", "Alt", "3"]
+    k := HELD.Pop()
     SendLevel(1)
-    SendEvent("{Ctrl down}"), Sleep(15), SendEvent("{LWin down}"), Sleep(15), SendEvent("{Alt down}"), Sleep(15)
-    SendEvent("{3 down}"), Sleep(300), SendEvent("{3 down}"), Sleep(40), SendEvent("{3 down}"), Sleep(40), SendEvent("{3 down}")
-    Sleep(40), SendEvent("{3 up}")
+    for m in HELD
+        SendEvent("{" m " down}"), Sleep(15)
+    SendEvent("{" k " down}"), Sleep(300), SendEvent("{" k " down}"), Sleep(40), SendEvent("{" k " down}"), Sleep(40), SendEvent("{" k " down}")
+    Sleep(40), SendEvent("{" k " up}")
     SendLevel(0)
     ReleaseModifiers()
     Sleep(700)
@@ -778,10 +784,13 @@ PartHeld() {
     Prepare(w, [], false)
     Sleep(300)
     NewLog()
+    HELD := OWN ? KEYBOARD["6"].Clone() : ["Ctrl", "LWin", "Alt", "6"]
+    k := HELD.Pop()
     SendLevel(1)
-    SendEvent("{Ctrl down}"), Sleep(15), SendEvent("{LWin down}"), Sleep(15), SendEvent("{Alt down}"), Sleep(15)
+    for m in HELD
+        SendEvent("{" m " down}"), Sleep(15)
     t0 := QPC()
-    SendEvent("{6 down}"), Sleep(25), SendEvent("{6 up}"), Sleep(10), SendEvent("{6 down}"), Sleep(25), SendEvent("{6 up}")
+    SendEvent("{" k " down}"), Sleep(25), SendEvent("{" k " up}"), Sleep(10), SendEvent("{" k " down}"), Sleep(25), SendEvent("{" k " up}")
     tSent := QPC() - t0
     SendLevel(0)
     ReleaseModifiers()

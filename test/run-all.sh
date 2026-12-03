@@ -20,8 +20,8 @@
 # The shortcut editor (docs/shortcut-editor-design.md section 11): editor-test.ahk all at D1 (reader, writer,
 # findings in process), editor-keys.ahk all at D1 and D4 (the real window through main.ahk).
 # The keyboard keys (keyboard-keys.ahk): keyboard-test.ahk all at D1 (table, format, binder in process), and at
-# D1 through main.ahk snap-keys.ahk keys=keyboard and split-keys.ahk layouts keys=keyboard; picker-keys.ahk all
-# includes Shift+Alt+F24.
+# D1 through main.ahk snap-keys.ahk keys=keyboard and split-keys.ahk layouts,held keys=keyboard (a held layout
+# chord splits once); picker-keys.ahk all includes Shift+Alt+F24 pressed (keyboard) and held (hold: opens once).
 # Output: test/artifacts/run-<stamp>/<display>.jsonl plus the screenshots of every measured layout.
 # The display goes back to 1280x800 at 100% at the end. Exit code 1 if anything failed.
 # Needs the VM up (`winvm up`); never shuts it down.
@@ -132,7 +132,7 @@ for d in $DISPLAYS; do
     # the layout picker through the same main.ahk: real hotkey, every tile by mouse and by keyboard, the grids
     step "$d-picker-keys" "$d-picker.jsonl" picker-keys.ahk all regedit notepad explorer
     # the multi-window layouts (Ctrl+Win+Alt+1..6) through the same main.ahk; its last part restarts main.ahk
-    if [ "$d" = D1 ]; then step "$d-split-keyboard" "$d-keyboard.jsonl" split-keys.ahk layouts keys=keyboard "tag=$d-keyboard"; fi
+    if [ "$d" = D1 ]; then step "$d-split-keyboard" "$d-keyboard.jsonl" split-keys.ahk layouts,held keys=keyboard "tag=$d-keyboard"; fi
     step "$d-split" "$d-split.jsonl" split-keys.ahk all "tag=$d"
     # the saved arrangements: main.ahk started again with its logs (split-keys' last part restarted it without
     # SNAP_SAVE_LOG / SNAP_SAVE_FILE)

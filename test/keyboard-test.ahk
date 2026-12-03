@@ -42,6 +42,14 @@ EXPECT := [
     ["!+F19", "SnapLeftTwoThirds"], ["!+F20", "SnapBottomThird"], ["!+F21", "SnapBottomTwoThirds"],
     ["!+F22", "SnapMiddleThird"], ["!+F23", "SnapSplitWideCenter"], ["!+F24", "SnapOpenPicker"]]
 
+; The grammar of keyboard-keys.ahk, copied exactly from the design (section 1), as Keymap Studio reads it.
+; Its table closer is "]" in column 0: an indented "]" there is not a closer but a line that is not a row,
+; an error. The library tables (LayoutRows, SplitRows) close with "]" indented or not.
+CLOSER_KEYS := "^\]\s*(;.*)?$"
+CLOSER_LIB := "^\s*\]\s*(;.*)?$"
+KEYS_OPENER := "^KeyboardKeys\s*:=\s*\[\s*(;.*)?$"
+KEYS_ROW := '^\s*\["([\^!+#]{1,4})([A-Za-z0-9]+)",\s*([A-Za-z_][A-Za-z0-9_]*)\s*\],?\s*(;.*)?$'
+
 parts := []
 for a in A_Args
     for p in StrSplit(a, ",")
@@ -127,7 +135,7 @@ Lines(path) => StrSplit(FileRead(path, "UTF-8"), "`n", "`r")
 
 ; the rows between `opener` and the first closer after it; throws naming the line on anything else.
 ; join: a line whose trimmed text starts with "," continues the previous row (SplitRows' SixWay)
-TableRows(lns, opener, rowRe, file, join := false) {
+TableRows(lns, opener, rowRe, file, closer, join := false) {
     start := 0
     for i, ln in lns
         if RegExMatch(ln, opener) {
@@ -143,7 +151,7 @@ TableRows(lns, opener, rowRe, file, join := false) {
         if i > lns.Length
             throw Error(file ": no table closer")
         ln := lns[i]
-        if RegExMatch(ln, "^\s*\]\s*(;.*)?$")
+        if RegExMatch(ln, closer)
             break
         if Trim(ln) = "" || RegExMatch(ln, "^\s*;")
             continue
@@ -171,8 +179,7 @@ RectText(cols, rows, col, row, cs, rs) => R4((col - 1) / cols) "," R4((row - 1) 
 PartFormat() {
     root := A_ScriptDir "\.."
     ; keyboard-keys.ahk
-    kk := TableRows(Lines(root "\keyboard-keys.ahk"), "^KeyboardKeys\s*:=\s*\[\s*(;.*)?$"
-        , '^\s*\["([\^!+#]{1,4})([A-Za-z0-9]+)",\s*([A-Za-z_][A-Za-z0-9_]*)\s*\],?\s*(;.*)?$', "keyboard-keys.ahk")
+    kk := TableRows(Lines(root "\keyboard-keys.ahk"), KEYS_OPENER, KEYS_ROW, "keyboard-keys.ahk", CLOSER_KEYS)
     got := [], dupMods := ""
     for r in kk {
         got.Push([r.m[1] r.m[2], r.m[3]])
@@ -185,9 +192,25 @@ PartFormat() {
     }
     Check("format: keyboard-keys.ahk read as text gives the loaded table's 35 rows", got.Length = 35 && Pairs(got) == Pairs(KeyboardKeys) && dupMods = ""
         , {rows: got.Length, modifierTwice: dupMods})
+    ; the same file with its closer indented, and with a second opener: errors under this grammar, as in the Studio
+    lns := Lines(root "\keyboard-keys.ahk"), at := 0
+    for i, ln in lns
+        if ln == "]"
+            at := i
+    ind := lns.Clone(), ind[at] := "    ]"
+    twice := lns.Clone(), twice.InsertAt(at + 1, "KeyboardKeys := [", "]")
+    e1 := e2 := ""
+    try TableRows(ind, KEYS_OPENER, KEYS_ROW, "keyboard-keys.ahk", CLOSER_KEYS)
+    catch as e
+        e1 := e.Message
+    try TableRows(twice, KEYS_OPENER, KEYS_ROW, "keyboard-keys.ahk", CLOSER_KEYS)
+    catch as e
+        e2 := e.Message
+    Check("format: keyboard-keys.ahk's closer must be in column 0, and a second table opener is an error"
+        , at && e1 != "" && InStr(e2, "a second table opener"), {closerLine: at, indented: e1, secondOpener: e2})
     ; LayoutRows of lib\snap.ahk
     lr := TableRows(Lines(root "\lib\snap.ahk"), "^\s*static LayoutRows\s*:=\s*\["
-        , '^\s*\["(\w+)",\s*"[^"]*",\s*"[^"]*",\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+)\],?\s*(;.*)?$', "lib\snap.ahk")
+        , '^\s*\["(\w+)",\s*"[^"]*",\s*"[^"]*",\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+)\],?\s*(;.*)?$', "lib\snap.ahk", CLOSER_LIB)
     rect := Map(), bad := ""
     for i, r in lr {
         m := r.m, rect[m[1]] := RectText(m[2], m[3], m[4], m[5], m[6], m[7])
@@ -199,7 +222,7 @@ PartFormat() {
         , {rows: lr.Length, bad: bad})
     ; SplitRows of lib\snap-split.ahk
     sr := TableRows(Lines(root "\lib\snap-split.ahk"), "^\s*static SplitRows\s*:=\s*\["
-        , '^\s*\["(\w+)",\s*"[^"]*",\s*\[(.*)\]\],?\s*(;.*)?$', "lib\snap-split.ahk", true)
+        , '^\s*\["(\w+)",\s*"[^"]*",\s*\[(.*)\]\],?\s*(;.*)?$', "lib\snap-split.ahk", CLOSER_LIB, true)
     pics := Map(), bad := ""
     for i, r in sr {
         name := r.m[1], list := [], rest := r.m[2]
@@ -251,19 +274,27 @@ Throws(table, &msg := "") {
 }
 
 PartBind() {
-    savedBound := Shortcut.Bound, savedKb := Shortcut.Keyboard, savedNotify := Snap.Notify
+    savedBound := Shortcut.Bound, savedKb := Shortcut.Keyboard, savedSkip := Shortcut.KeyboardSkipped, savedNotify := Snap.Notify
     Snap.Notify := "off"                                       ; no tooltip on the test desktop
     try {
-        Shortcut.Bound := [], Shortcut.Keyboard := Map()
-        cases := [["a plain key (no modifiers of its own)", [["^#F20", SnapFull], ["Left", SnapLeftHalf]], "row 2"]
-            , ["a key alone ($F13)", [["$F13", SnapFull]], "own modifiers"]
-            , ["a key AutoHotkey does not know", [["^!+F99", SnapFull]], "own modifiers"]
-            , ["a function that is not a snap", [["^#F20", SnapFull], ["^#F21", NotASnap]], "unknown action NotASnap"]
-            , ["a layout name as a string", [["^#F20", "Full"]], "unknown action"]
-            , ["the same chord twice, modifiers in another order", [["^!+F13", SnapFull], ["+^!F13", SnapTopHalf]], "is also row 1"]]
+        Shortcut.Bound := [], Shortcut.Keyboard := Map(), Shortcut.KeyboardSkipped := Map()
+        ; each bad table starts with good rows on chords nothing else here binds (Ctrl+Win+F14 to F18, a layout's
+        ; with its key-up helper): after the throw none of them may exist as a hotkey
+        cases := [["a plain key (no modifiers of its own)", [["^#F14", SnapFull], ["Left", SnapLeftHalf]], "row 2"]
+            , ["a key alone ($F13)", [["^#F15", SnapSplitSixWay], ["$F13", SnapFull]], "own modifiers"]
+            , ["a key AutoHotkey does not know", [["^#F16", SnapFull], ["^!+F99", SnapFull]], "own modifiers"]
+            , ["a function that is not a snap", [["^#F17", SnapOpenPicker], ["^#F21", NotASnap]], "unknown action NotASnap"]
+            , ["a layout name as a string", [["^#F18", SnapLeftThird], ["^#F20", "Full"]], "unknown action"]
+            , ["the same chord twice, modifiers in another order", [["^#F18", SnapFull], ["^#F15", SnapSplitTopBottom], ["#^F18", SnapTopHalf]], "is also row 1"]]
         for c in cases {
             ok := Throws(c[2], &msg)
-            Check("bind: " c[1] " throws, naming it, and binds nothing", ok && InStr(msg, c[3]) && Shortcut.Keyboard.Count = 0, {message: msg})
+            live := ""
+            for row in c[2]
+                if row[1] is String && SubStr(row[1], 1, 2) = "^#" && (HotkeyExists(row[1]) || HotkeyExists("~*" SubStr(row[1], 3) " up"))
+                    live .= row[1] " "
+            Check("bind: " c[1] " throws, naming it, and binds nothing (no row is a hotkey, none recorded)"
+                , ok && InStr(msg, c[3]) && Shortcut.Keyboard.Count = 0 && Shortcut.KeyboardSkipped.Count = 0 && live = ""
+                , {message: msg, live: live})
         }
         ; hotkeys.ahk already has two of the chords (written in another order there)
         Shortcut.Bound := ["+^!F13", "^!+F24"]
@@ -273,10 +304,13 @@ PartBind() {
             && sk[2].key = "^!+F24" && sk[2].action = "SnapSplitFourWay", {skipped: sk.Length})
         Check("bind: the message names the first and counts the rest"
             , SnapKeyboard.Message = "keyboard-keys.ahk: Ctrl+Alt+Shift+F13 and 1 more are already shortcuts in hotkeys.ahk; skipped.", {message: SnapKeyboard.Message})
-        kb := Shortcut.Keyboard
+        kb := Shortcut.Keyboard, ks := Shortcut.KeyboardSkipped
         Check("bind: the others are in Shortcut.Keyboard with their action, the skipped ones are not", kb.Count = 3
             && kb[Shortcut.Id("^#F19")].action = "SnapLeftThird" && kb[Shortcut.Id("^#F20")].action = "SnapSplitSixWay"
             && kb[Shortcut.Id("^#F21")].action = "SnapOpenPicker" && !kb.Has(Shortcut.Id("^!+F13")), {count: kb.Count})
+        Check("bind: the skipped ones are in Shortcut.KeyboardSkipped with their action (the editor warns about them)"
+            , ks.Count = 2 && ks[Shortcut.Id("^!+F13")].action = "SnapFull" && ks[Shortcut.Id("^!+F24")].action = "SnapSplitFourWay"
+            , {count: ks.Count})
         Check("bind: they are live hotkeys (a layout key also its key-up helper)", HotkeyExists("^#F19") && HotkeyExists("^#F20")
             && HotkeyExists("~*F20 up") && HotkeyExists("^#F21"))
         Check("bind: Shortcut.Bound is left as hotkeys.ahk made it", Shortcut.Bound.Length = 2)
@@ -286,7 +320,9 @@ PartBind() {
             , {message: SnapKeyboard.Message})
         Shortcut.Bound := []
         KeyboardKeysBind([["^#F19", SnapLeftThird]])
-        Check("bind: none skipped: no message", SnapKeyboard.Skipped.Length = 0 && SnapKeyboard.Message = "")
+        Check("bind: none skipped: no message; bound again, the row leaves Shortcut.KeyboardSkipped"
+            , SnapKeyboard.Skipped.Length = 0 && SnapKeyboard.Message = "" && !Shortcut.KeyboardSkipped.Has(Shortcut.Id("^#F19"))
+            && Shortcut.Keyboard.Has(Shortcut.Id("^#F19")))
     } finally
-        Shortcut.Bound := savedBound, Shortcut.Keyboard := savedKb, Snap.Notify := savedNotify
+        Shortcut.Bound := savedBound, Shortcut.Keyboard := savedKb, Shortcut.KeyboardSkipped := savedSkip, Snap.Notify := savedNotify
 }
