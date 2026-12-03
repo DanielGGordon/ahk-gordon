@@ -1163,6 +1163,9 @@ class SnapPicker {
     }
 }
 
+; Opens the picker for the active window, or closes it when it is open (keyboard-keys.ahk binds it to a key).
+SnapOpenPicker() => SnapPicker.Toggle()
+
 ; Bind the picker key under the snap modifier (Ctrl+Win+Alt + Space by default), build the footer's key
 ; hints from the snap key table (rows [key, action]; an action is a function named Snap<LayoutName> or a
 ; layout name) and create the hidden panel.

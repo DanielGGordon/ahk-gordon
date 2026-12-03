@@ -7,19 +7,27 @@
 ;   test/vm.sh run editor-test.ahk all
 ;   test/vm.sh run editor-test.ahk write,shapes,findings,shortcut
 ;
+; keyboard-keys.ahk is included as main.ahk includes it (its 35 keys bound at load, in Shortcut.Keyboard).
+;
 ;   read      E1  the shipped file: 43 rows, every one editable, every key its default, no finding
 ;   write     E2 E3 E4  unchanged model -> the same text (LF, CRLF, mixed, byte order mark, no final newline);
 ;             one change -> one line, aligned as section 4.8 says, and back again -> the input; 43 changes at
 ;             once read back as pending
 ;   shapes    E5  hand-edited shapes: the read-only scope and reason; a write leaves read-only lines alone
-;   findings  E7  every row of the Windows table found; none for the shipped keys; F1 F2 F3 F4 F6 F7 F8
+;   findings  E7  every row of the Windows table found; none for the shipped keys; F1 F2 F3 F4 F6 F7 F8;
+;             F9 for a chord of keyboard-keys.ahk, with its action's name
 ;   shortcut  E8  Parse / Hotkey / Key / Text / Id over a table; Text gives today's hints for the defaults
 ;   files     a real file with a byte order mark read whole; the backup of a read-only file, twice; the
 ;             put-back done, missing and blocked; the file losing a row while open keeps the current row by id
+;   crosscheck  the start check that AutoHotkey bound what the editor reads: with hotkeys.ahk's shortcuts
+;             registered as its bind functions register them and keyboard-keys.ahk bound, 0 differences;
+;             a keyboard key that were registered like hotkeys.ahk's would be 1 difference (the control)
 #Include lib\winprobe.ahk
 #Include ..\lib\snap.ahk
 #Include ..\lib\snap-split.ahk
 #Include ..\lib\shortcut-editor.ahk
+#Include ..\lib\snap-keyboard.ahk
+#Include ..\keyboard-keys.ahk
 
 FAILS := 0, CHECKS := 0
 SHIPPED := FileRead(A_ScriptDir "\..\hotkeys.ahk", "UTF-8-RAW")
@@ -28,7 +36,7 @@ for a in A_Args
     for p in StrSplit(a, ",")
         parts.Push(p)
 if !parts.Length || parts[1] = "all"
-    parts := ["read", "write", "shapes", "findings", "shortcut", "files"]
+    parts := ["read", "write", "shapes", "findings", "shortcut", "files", "crosscheck"]
 for part in parts {
     try {
         switch part {
@@ -38,6 +46,7 @@ for part in parts {
             case "findings": PartFindings()
             case "shortcut": PartShortcut()
             case "files":    PartFiles()
+            case "crosscheck": PartCrossCheck()
             default:         Check("unknown part " part, false)
         }
     } catch as e
@@ -113,7 +122,8 @@ PartRead() {
     n := 0
     for i, f in ShortcutEditor.Findings(m)
         n += f.Length
-    Check("read: no finding for the shipped file", n = 0, {findings: n})
+    Check("read: no finding for the shipped file, keyboard-keys.ahk's 35 keys loaded", n = 0 && Shortcut.Keyboard.Count = 35
+        , {findings: n, keyboardKeys: Shortcut.Keyboard.Count})
 }
 
 PartWrite() {
@@ -241,6 +251,19 @@ PartFindings() {
     Check("findings: F6 for the four modifiers", InStr(Kinds("^#!+q"), "F6"))
     Check("findings: F7 for F13 alone, d alone, Shift+a", Kinds("$F13") = "F7" && Kinds("$d") = "F7" && Kinds("+a") = "F7")
     Check("findings: F8 for Ctrl+c and Alt+x, not Ctrl+Alt+x", Kinds("^c") = "F8" && Kinds("!x") = "F8" && Kinds("^!x") = "")
+    ; F9: a chord keyboard-keys.ahk binds (Shortcut.Keyboard), in any modifier order; not one it does not bind
+    Check("findings: F9 for a keyboard key (Ctrl+Alt+Shift+F13, Ctrl+Shift+F17), not for Ctrl+Win+Alt+F13 or Ctrl+Alt+F13"
+        , Kinds("^!+F13") = "F9" && Kinds("+^!F13") = "F9" && Kinds("^+F17") = "F8 F9" && Kinds("^#!F13") = "" && Kinds("^!F13") = ""
+        , {meh: Kinds("^!+F13"), ctrlShift: Kinds("^+F17")})
+    r.key := "^!+F13"
+    t := ""
+    for x in ShortcutEditor.Findings(m)[ri]
+        if x.id = "F9"
+            t := x.text
+    r.key := "Left"
+    Check("findings: F9's text names the chord and the keyboard key's action"
+        , t == "Ctrl+Alt+Shift+F13 is a keyboard key in keyboard-keys.ahk (Top Left Quarter). hotkeys.ahk would take it and that keyboard key would stop working."
+        , {text: t})
     ; the shared modifier set to Win: the plain rows whose key Windows owns
     Row(m, "modifier").key := "#"
     n := 0, want := 0
@@ -335,4 +358,26 @@ PartFiles() {
         try FileSetAttrib("-R", path ".bak")
         try DirDelete(dir, true)
     }
+}
+
+PartCrossCheck() {
+    m := ShortcutEditor.Read(SHIPPED)
+    pm := ShortcutEditor.PendingModifier(m)
+    saved := Shortcut.Bound
+    try {
+        ; what hotkeys.ahk's bind functions register (Shortcut.Register): one hotkey per row
+        Shortcut.Bound := []
+        for r in m.rows {
+            hk := ShortcutEditor.ChordOf(r, pm)
+            if hk != ""
+                Shortcut.Register(hk)
+        }
+        d := ShortcutEditor._CrossCheck(m)
+        Check("crosscheck: hotkeys.ahk's 42 shortcuts registered (43 rows less the modifier), keyboard-keys.ahk's 35 bound: 0 differences"
+            , d.n = 0 && Shortcut.Bound.Length = 42 && Shortcut.Keyboard.Count = 35, {differ: d.n, which: d.which, bound: Shortcut.Bound.Length})
+        Shortcut.Register("^!+F13")
+        d := ShortcutEditor._CrossCheck(m)
+        Check("crosscheck: control: a keyboard key registered like a hotkeys.ahk shortcut is 1 difference", d.n = 1, {differ: d.n, which: d.which})
+    } finally
+        Shortcut.Bound := saved
 }

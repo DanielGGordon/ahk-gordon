@@ -12,6 +12,10 @@
 
 class Shortcut {
     static Bound := []               ; every shortcut the bind functions registered, as Hotkey() strings
+    ; Id -> {hotkey, action}: the chords keyboard-keys.ahk bound (KeyboardKeysBind, lib\snap-keyboard.ahk), with
+    ; the name of the function each one calls. Kept apart from Bound, which the shortcut editor compares with
+    ; the rows of hotkeys.ahk; the editor reads this map to warn before a row of hotkeys.ahk takes one of them.
+    static Keyboard := Map()
 
     ; {ok, own, mods, key, why}: mods as written; own true for an own chord; ok false with why
     ; ("unsupported", "unknown key"). A string that is fine but names a key AutoHotkey does not know has
@@ -175,4 +179,11 @@ class Shortcut {
     }
 
     static Register(hotkey) => this.Bound.Push(hotkey)
+
+    static RegisterKeyboard(hotkey, action) => this.Keyboard[this.Id(hotkey)] := {hotkey: hotkey, action: action}
+
+    ; an action function's name as a person reads it: without its leading "Snap", a space before every capital
+    ; that follows a lower-case letter or a digit ("SnapLeftTwoThirds" -> "Left Two Thirds"). Keymap Studio
+    ; names the keyboard's keys by the same rule.
+    static ActionText(name) => RegExReplace(RegExReplace(name, "^Snap"), "(?<=[a-z0-9])(?=[A-Z])", " ")
 }

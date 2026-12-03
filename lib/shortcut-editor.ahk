@@ -692,6 +692,9 @@ class ShortcutEditor {
                 list.Push({id: "F7", kind: "warn", text: X " has no Ctrl, Win or Alt. " X " would stop working as a normal key in every program."})
             else if !InStr(mods, "#") && (InStr(mods, "^") ? !InStr(mods, "!") : InStr(mods, "!"))
                 list.Push({id: "F8", kind: "warn", text: "Programs use Ctrl and Alt shortcuts themselves. " X " would no longer reach them."})
+            if Shortcut.Keyboard.Has(id)
+                list.Push({id: "F9", kind: "warn", text: X " is a keyboard key in keyboard-keys.ahk (" Shortcut.ActionText(Shortcut.Keyboard[id].action)
+                    . "). hotkeys.ahk would take it and that keyboard key would stop working."})
         }
         return res
     }

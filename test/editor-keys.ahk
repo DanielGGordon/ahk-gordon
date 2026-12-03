@@ -19,15 +19,16 @@
 ;              click): exactly those two lines of hotkeys.ahk differ from the backup, the backup is the shipped file,
 ;              no .tmp / .applied; the script restarted (another process id), the tooltip says so; Ctrl+Win+Alt+Q
 ;              puts the test window on the left half, Ctrl+Win+Alt+Left does nothing, Ctrl+Alt+P opens the picker,
-;              Ctrl+Win+Alt+Space does not; then Reset all + Apply:
+;              Ctrl+Win+Alt+Space does not, keyboard-keys.ahk's Ctrl+Shift+Alt+F16 still snaps; then Reset all + Apply:
 ;              the shipped bytes exactly
 ;   modifier   E24  the shared modifier to Ctrl+Alt+Shift: every plain row shows Ctrl+Alt+Shift+<its key>;
 ;              Apply (Ctrl+Enter): only the SnapModifier line differs; Ctrl+Alt+Shift+Left snaps, Ctrl+Win+Alt+Left
 ;              does nothing; Shift alone is refused, a letter is refused
 ;   conflicts  E23  a duplicate (confirm, both rows "duplicate", Apply off, cleared by a third chord), Win+D
 ;              (Windows' own: confirm, Esc keeps the old key), Win+E taken after Enter ("warning"), Win+L and
-;              Ctrl+Alt+Delete refused, the Office key and Ctrl+Q warned, F13 alone taken as "$F13"; Delete on a
-;              row and Reset all put the defaults back
+;              Ctrl+Alt+Delete refused, the Office key and Ctrl+Q warned, Ctrl+Shift+Alt+F13 (a key of
+;              keyboard-keys.ahk) warned, F13 alone taken as "$F13"; Delete on a row and Reset all put the
+;              defaults back
 ;   leave      E22 E17  a capture ends, the keyboard and the hotkeys given back, on a click outside the card, on
 ;              another window activated (the snap key then works on it) and after the idle limit; ten openings
 ;              timed (the editor's own "open" log: key handled to window shown)
@@ -697,6 +698,8 @@ PartApply() {
     Check("apply: Ctrl+Win+Alt+Q now puts a window on the left half", res = "left", {result: res, msFromApplyToStart: ms})
     res := PressAtTarget(CWA, "Left")
     Check("apply: Ctrl+Win+Alt+Left no longer moves it", res = "none", {result: res})
+    res := PressAtTarget(["Ctrl", "Shift", "Alt"], "F16")
+    Check("apply: keyboard-keys.ahk still loaded after the restart: Ctrl+Shift+Alt+F16 puts a window on the left half", res = "left", {result: res})
     ; Ctrl+Alt+P opens the picker (its log), Ctrl+Win+Alt+Space no longer does
     PlaceTarget()
     pl := ROOT "\out\picker.jsonl"
@@ -847,6 +850,16 @@ PartConflicts() {
     mark := MarkLog()
     Tap("Escape")
     WaitView((v) => F(v, "state") = "list", mark, 2000)
+    ; F9: a chord keyboard-keys.ahk binds (Top Left Quarter): asked first, the keyboard key not fired; Esc keeps the old key
+    f0 := FrameOf(Editor())                     ; the active window: the keyboard key, had it fired, would snap it
+    v := CaptureChord("SnapKeys/SnapTopHalf", ["Ctrl", "Shift", "Alt"], "F13")
+    Check("conflicts: a keyboard-keys.ahk chord warns that the keyboard key would stop working", F(v, "state") = "confirm"
+        && F(v, "msg") = "Ctrl+Alt+Shift+F13 is a keyboard key in keyboard-keys.ahk (Top Left Quarter). hotkeys.ahk would take it and that keyboard key would stop working."
+        && F(v, "msgKind") = "warn" && RectEq(FrameOf(Editor()), f0), {view: v, editorMoved: !RectEq(FrameOf(Editor()), f0)})
+    mark := MarkLog()
+    Tap("Escape")
+    WaitView((v) => F(v, "state") = "list", mark, 2000)
+    Check("conflicts: Esc keeps the old key", RowById("SnapKeys/SnapTopHalf").text = "Ctrl+Win+Alt+Up")
     ; F7: F13 alone, Enter: "$F13"
     v := CaptureChord("SnapKeys/SnapBottomHalf", [], "F13")
     Check("conflicts: F13 alone warns that it has no Ctrl, Win or Alt", F(v, "state") = "confirm" && InStr(F(v, "msg"), "F13 has no Ctrl, Win or Alt.") = 1, {view: v})

@@ -20,7 +20,9 @@ work area (the screen minus the taskbar). Every snap finishes in well under 400 
 
 `main.ahk` is the entry script; every key and setting lives in `hotkeys.ahk`. To move all snap keys to
 another modifier, change the one line `SnapModifier := "^#!"`, or press **Ctrl+Win+Alt+S**: the shortcut
-editor changes any key for you and restarts the script (see below).
+editor changes any key for you and restarts the script (see below). A second set of keys, the chords a
+QMK keyboard sends for the same snaps (Ctrl+Shift+Alt+F13 and the like), lives in `keyboard-keys.ahk`
+(see *Keyboard keys* below).
 
 ## Hotkeys
 
@@ -249,8 +251,8 @@ what it was). One change and no conflict, so Apply is on.*
 Right third's keys, so both are marked `duplicate` and Apply stays off until one of them gets other keys.*
 
 - **What it lists.** Only what `hotkeys.ahk` binds: `SnapModifier`, every row of `SnapKeys`,
-  `SnapSplitKeys` and `SnapSaveKeys`, `SnapPickerKey`, and its own `ShortcutEditorKey`. Not other scripts,
-  not other programs.
+  `SnapSplitKeys` and `SnapSaveKeys`, `SnapPickerKey`, and its own `ShortcutEditorKey`. Not the keyboard
+  keys of `keyboard-keys.ahk` (edit that file by hand), not other scripts, not other programs.
 - **Pressing the new keys.** The whole shortcut is recorded as you press it, Win included. While the card
   is open the editor has the whole keyboard: no hotkey of this script fires, and Windows does not act on
   Win+D, Win+E or Win alone. Esc cancels. The keyboard is given back at once when you click outside the
@@ -264,7 +266,8 @@ Right third's keys, so both are marked `duplicate` and Apply stays off until one
   row a new one is how two keys are swapped); a key name AutoHotkey does not know (a typo in the file).
   Asked first, Enter takes it: a shortcut Windows uses itself (a table of 154 from Microsoft's
   lists: Win+E, Win+Left, Alt+Tab, ...), Ctrl+Win+Alt+Shift (the Office key), no Ctrl, Win or Alt at all
-  (the key would stop typing in every program), Ctrl or Alt alone (programs use those).
+  (the key would stop typing in every program), Ctrl or Alt alone (programs use those), a chord of
+  `keyboard-keys.ahk` (`hotkeys.ahk` would take it and that keyboard key would stop working).
 - **Apply** changes the quoted key of each changed line and nothing else: every other byte of
   `hotkeys.ahk` stays, comments, line endings and the column the actions start in included. The file as it
   was is kept as `hotkeys.ahk.bak` (git-ignored, one generation: your undo). AutoHotkey checks the new file
@@ -293,6 +296,62 @@ On the test VM the window is on the screen 30 to 40 ms after the key (medians of
 one, so what a real one does during a capture is for Dan to try), two monitors. Details:
 `docs/shortcut-editor-design.md`.
 
+## Keyboard keys: the chords a QMK keyboard sends
+
+Dan's QMK keyboards (an Ergodox Infinity and two RGBKB Sols) have a block of window keys that send chords
+no ordinary keyboard has: F13 to F24 with Ctrl, Shift and Alt. `keyboard-keys.ahk` binds those chords to
+the same actions as the keys above, so a window key on the keyboard snaps the active window, arranges a
+layout or opens the layout picker. `hotkeys.ahk` keeps its own keys; both sets work at the same time.
+
+On the keyboards F13 to F21 are a 3 x 3 block, and where a key sits in the block is where the window goes.
+Three groups of modifiers share the block; F22 to F24 take what does not fit in it.
+
+| Key (place in the block) | Ctrl+Shift+Alt | Ctrl+Shift | Shift+Alt |
+| --- | --- | --- | --- |
+| F13 (top left) | top-left quarter | top-left sixth | top two-thirds |
+| F14 (top middle) | top half | top-centre sixth | top third |
+| F15 (top right) | top-right quarter | top-right sixth | right two-thirds |
+| F16 (middle left) | left half | left third | left fourth (25%) |
+| F17 (centre) | the whole work area | centre third | centre half (50%) |
+| F18 (middle right) | right half | right third | right fourth (25%) |
+| F19 (bottom left) | bottom-left quarter | bottom-left sixth | left two-thirds |
+| F20 (bottom middle) | bottom half | bottom-centre sixth | bottom third |
+| F21 (bottom right) | bottom-right quarter | bottom-right sixth | bottom two-thirds |
+| F22 | layout: top and bottom | layout: three columns | middle third |
+| F23 | layout: left and right | layout: six-way (3 x 2) | layout: 25% \| 50% \| 25% |
+| F24 | layout: four-way (2 x 2) | (free) | the layout picker (again: closes it) |
+
+Every single-window snap, every layout and the picker has exactly one chord. Ctrl+Alt+F13 to F21 belong to
+something else on the keyboards and are never bound here.
+
+- **Change a key** by editing its row and restarting the script (tray menu, Reload). One row is
+  `["^!+F13", SnapTopLeftQuarter],`: the key with its own modifiers (`^` Ctrl, `!` Alt, `+` Shift, `#`
+  Win, each at most once, then one key name; no `$ * ~ < >`) and the bare name of the function it calls
+  (`Snap<Layout>`, `SnapSplit<Layout>` or `SnapOpenPicker`). One row per line, nothing between the rows
+  but blank lines and `;` comments.
+- **Keymap Studio reads this file.** Dan's keymap editor shows such a key under its action's name ("Top
+  Left Quarter", the function's name without `Snap`) with a small picture of where the window goes, which it
+  draws from the layout tables in `lib\snap.ahk` and `lib\snap-split.ahk`. It reads the files line by line,
+  so keep the row shape of the three tables (the FORMAT note at the top of `keyboard-keys.ahk` says what it
+  accepts); a row it cannot read is an error there, never a wrong picture. The Studio reads its own clone of
+  this repository: after a change here is merged, pull that clone (its README, "Service shortcuts").
+- **A chord `hotkeys.ahk` already uses** stays `hotkeys.ahk`'s: the keyboard row is skipped and a tooltip
+  at start names it. The shortcut editor warns before it gives one of its rows a keyboard chord.
+- **A mistake in the file** (a key without its own modifiers, a function that is not a snap, a layout or
+  the picker, the same chord twice) shows AutoHotkey's error box at start, naming the row; no keyboard key
+  is bound, and the keys of `hotkeys.ahk` still work. The shortcut editor never writes
+  this file, and `main.ahk` includes it after `hotkeys.ahk`, so the editor's roll-back after an Apply never
+  undoes `hotkeys.ahk` for a mistake made here.
+- The keyboard keys are not in the shortcut editor's list and not in the picker's footer hints.
+- The Alt release race of *Hotkeys* above applies to the Shift+Alt and Ctrl+Shift+Alt chords: a keyboard
+  sends the whole chord in a few milliseconds, so Notepad may now and then show its access-key badges after
+  one of them (press Esc).
+
+On the test VM, with the chords sent by another program through a running `main.ahk`, every one of the 28
+snap chords put Notepad and Explorer exactly on their cells (medians 8 and 5 ms, worst 42 ms), the six
+layout chords filled the screen as Ctrl+Win+Alt+1 to 6 do, and Shift+Alt+F24 opened and closed the picker.
+Not tested: the real keyboards themselves.
+
 ## Use it from your own script
 
 ```ahk
@@ -309,6 +368,10 @@ F11::Snap.Layout("RightTwoThirds", hwnd)   ; a named layout, for an explicit win
   fill order as names of `Snap.Layouts` or `[cols, rows, col, row, colSpan, rowSpan]`), so a seventh is one
   more row. `SnapSplitBind(modifier, [[key, SnapSplitLeftRight], ...])` binds keys. Apply returns which
   windows it took (`hwnds`, by place) and each one's snap result (`results`); `SnapSplit.Last` holds it.
+- Keyboard keys: `#Include lib\snap-keyboard.ahk`, then `KeyboardKeysBind([["^!+F13", SnapTopLeftQuarter],
+  ...])` binds keys that each carry their own modifiers to snaps, layouts or `SnapOpenPicker` (opens or
+  closes the picker). Call it after the other bind functions: a chord they bound is skipped
+  (`SnapKeyboard.Skipped`); the chords it bound are in `Shortcut.Keyboard`.
 - Saved arrangements: `#Include lib\snap-save.ahk`, then `SnapSaveSlot(n)` and `SnapRestoreSlot(n)`;
   `SnapSaveBind(modifier, [[key, "save" | "restore", slot], ...])` binds keys. `SnapSave.File` is the slot
   file, `SnapSave.Notify := false` turns the tooltips off; `SnapSave.Last` holds the latest result (which
@@ -393,6 +456,9 @@ test/vm.sh main && test/vm.sh run save-keys.ahk shots                       # th
 test/vm.sh main && TIMEOUT=900 test/vm.sh run editor-keys.ahk all            # the shortcut editor: real window, Apply, restart, roll-backs
 test/vm.sh main && test/vm.sh run editor-keys.ahk shots                      # its pictures, into C:\ahk-gordon\out
 test/vm.sh run editor-test.ahk all                                           # its reader, writer and warnings in process
+test/vm.sh run keyboard-test.ahk all                                         # keyboard-keys.ahk: the table, its format, the binder
+test/vm.sh main && test/vm.sh run snap-keys.ahk keys=keyboard notepad        # the 28 keyboard snap chords through main.ahk
+test/vm.sh main && TIMEOUT=600 test/vm.sh run split-keys.ahk layouts keys=keyboard tag=D1   # the six layouts by their keyboard chords
 TIMEOUT=600 test/vm.sh run save-test.ahk all                                 # saved arrangements in process: matching, monitors, file, ToRect
 TIMEOUT=600 test/vm.sh run picker-test.ahk pixels tag=D1      # every picker screen and state, pixel for pixel
 ```

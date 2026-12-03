@@ -30,6 +30,9 @@
 ;            physical for the guard); not part of `all`.
 ;   pixels   P15: the first screen opened by the hotkey, pixel for pixel against pickgeo's picture, and the
 ;            panel's DPI equal to the monitor's (run after a live scale change: no blur, no stretch)
+;   keyboard keyboard-keys.ahk's picker chord, Shift+Alt+F24, pressed as a keyboard sends it: the first press
+;            opens the complete panel on the target (the picker's log: "open" for it), the second closes it
+;            ("close", why "hotkey") and the target has the focus again, nothing moved
 ;
 ; One JSON line per check; a summary with the worst click-to-frame time. Exit code 1 on any failure.
 #Include lib\winprobe.ahk
@@ -49,7 +52,7 @@ loop A_Args.Length - 1
 if !kinds.Length
     kinds := ["regedit"]
 if parts[1] = "all"
-    parts := ["pixels", "tiles", "grids", "keys", "close", "hover", "redirect", "refuse", "states", "focus", "timing"]
+    parts := ["pixels", "tiles", "grids", "keys", "close", "hover", "redirect", "refuse", "states", "focus", "timing", "keyboard"]
 
 DetectHiddenWindows(true)
 MAIN := WinExist("ahk-gordon\main.ahk ahk_class AutoHotkey")
@@ -94,6 +97,7 @@ for part in parts {
         case "pixels":   PartPixels(kinds[1])
         case "held":     PartHeld(kinds[1])
         case "focus":    PartFocus(kinds[1])
+        case "keyboard": PartKeyboard(kinds[1])
         default:        Check("unknown part " part, false)
     }
 }
@@ -1068,4 +1072,46 @@ Median(list) {
         a[j2 + 1] := v
     }
     return Round(Mod(n, 2) ? a[(n + 1) // 2] : (a[n // 2] + a[n // 2 + 1]) / 2, 1)
+}
+
+; ================================================================ keyboard-keys.ahk's picker chord
+
+; Shift, Alt down one by one, F24, the modifiers released 90 ms later (as PressHotkey does for its chord)
+PressShiftAltF24() {
+    SendLevel(1)
+    SendEvent("{Shift down}"), Sleep(15), SendEvent("{Alt down}"), Sleep(15)
+    t := QPC()
+    SendEvent("{F24 down}{F24 up}")
+    SendLevel(0)
+    SetTimer(ReleaseShiftAlt, -90)
+    return t
+}
+ReleaseShiftAlt() {
+    SendLevel(1)
+    SendEvent("{Alt up}"), Sleep(10), SendEvent("{Shift up}")
+    SendLevel(0)
+}
+
+PartKeyboard(kind) {
+    hwnd := Target(kind)
+    if !Check("keyboard: target " kind, hwnd)
+        return
+    Floating(hwnd), G := Geo(hwnd)
+    before := RectStr(FrameOf(hwnd))
+    NewLog()
+    t0 := PressShiftAltF24()
+    ms := WaitUntil(() => Visible(PANEL) && FirstOnScreen(G), t0, 1500)
+    while QPC() - t0 < 300
+        Sleep(10)
+    opened := LogHas('"ev":"open".*"target":"0x' Format("{:X}", hwnd) '"')
+    Check("keyboard: Shift+Alt+F24 opens the complete panel on the target", ms >= 0 && opened != "", {ms: ms, log: opened})
+    t0 := PressShiftAltF24()
+    ms := WaitUntil(() => !Visible(PANEL), t0, 1000)
+    while QPC() - t0 < 400
+        Sleep(10)
+    closed := LogHas('"ev":"close","why":"hotkey"')
+    Check("keyboard: Shift+Alt+F24 again closes it, the target active again, not moved", ms >= 0 && closed != "" && WinExist("A") = hwnd
+        && RectStr(FrameOf(hwnd)) = before, {ms: ms, log: closed, foreground: WinExist("A") = hwnd, frame: RectStr(FrameOf(hwnd)), was: before})
+    if Visible(PANEL)
+        SendEvent("{Esc}"), Sleep(200)
 }

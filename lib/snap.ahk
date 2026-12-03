@@ -32,6 +32,7 @@ class Snap {
     ; ---------------------------------------------------------------- the layout table
     ; One row per named layout: name, label, group, cols, rows, col, row, colSpan, rowSpan.
     ; The global Snap<name>() helpers, the hotkey table and any future picker all read this table.
+    ; Keymap Studio reads this table line by line (names and pictures of the keyboard keys): keep its row shape.
     static LayoutRows := [
         ["LeftHalf",              "Left half",                  "Halves",          2, 1, 1, 1, 1, 1],
         ["RightHalf",             "Right half",                 "Halves",          2, 1, 2, 1, 1, 1],

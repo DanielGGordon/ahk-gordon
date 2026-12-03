@@ -7,6 +7,8 @@
 ;
 ;   test/vm.sh main && test/vm.sh run split-keys.ahk all [tag=D1]
 ;   test/vm.sh run split-keys.ahk layouts,minimized [tag=D1] [keys=2,4]   some parts (keys=: only those layouts); parts:
+;   test/vm.sh run split-keys.ahk layouts keys=keyboard[,2,4]   the same, each layout pressed with its chord of
+;              keyboard-keys.ahk (Ctrl+Shift+Alt+F22 ...) instead of Ctrl+Win+Alt+1..6
 ;
 ;   layouts    each of the six keys with its own mix of apps: decoy windows activated first, then the chosen
 ;              ones in a known order; the press must take exactly the chosen ones, put each on its place
@@ -56,6 +58,11 @@ SPLITS := Map(
     "5", {name: "WideCenter",   places: [[4, 1, 2, 1, 2, 1], [4, 1, 1, 1, 1, 1], [4, 1, 4, 1, 1, 1]]},
     "6", {name: "SixWay",       places: [[3, 2, 1, 1, 1, 1], [3, 2, 2, 1, 1, 1], [3, 2, 3, 1, 1, 1], [3, 2, 1, 2, 1, 1], [3, 2, 2, 2, 1, 1], [3, 2, 3, 2, 1, 1]]})
 
+; keys=keyboard: the chord of keyboard-keys.ahk for each layout key, written out again from its design
+KEYBOARD := Map("1", ["Ctrl", "Shift", "Alt", "F22"], "2", ["Ctrl", "Shift", "Alt", "F23"], "4", ["Ctrl", "Shift", "Alt", "F24"]
+    , "3", ["Ctrl", "Shift", "F22"], "6", ["Ctrl", "Shift", "F23"], "5", ["Shift", "Alt", "F23"])
+OWN := false, HELD := []
+
 ; key, chosen kinds most recent first, decoys (activated before them, must not be taken)
 MIXES := [
     ["1", ["vscode", "explorer"], ["calc", "notepad"]],
@@ -70,8 +77,11 @@ parts := [], ONLY := ""
 for a in A_Args
     if SubStr(a, 1, 4) = "tag="
         TAG := SubStr(a, 5)
-    else if SubStr(a, 1, 5) = "keys="
+    else if SubStr(a, 1, 5) = "keys=" {
         ONLY := "," SubStr(a, 6) ","
+        if InStr(ONLY, ",keyboard,")
+            OWN := true, ONLY := StrReplace(ONLY, ",keyboard,", ","), ONLY := ONLY = "," ? "" : ONLY
+    }
     else
         for p in StrSplit(a, ",")
             parts.Push(p)
@@ -293,10 +303,15 @@ Anchored(f, c, wa) {
     return f.l = ax && f.t = ay && inside
 }
 
-; the chord as a keyboard sends it: Ctrl, Win, Alt down one by one, the key, the modifiers up 90 ms later
+; the chord as a keyboard sends it: Ctrl, Win, Alt down one by one, the key, the modifiers up 90 ms later.
+; keys=keyboard: the layout's chord of keyboard-keys.ahk instead (its own modifiers, same timing)
 PressKey(key) {
+    global HELD
+    HELD := OWN && KEYBOARD.Has(key) ? KEYBOARD[key].Clone() : ["Ctrl", "LWin", "Alt", key]
+    key := HELD.Pop()
     SendLevel(1)
-    SendEvent("{Ctrl down}"), Sleep(15), SendEvent("{LWin down}"), Sleep(15), SendEvent("{Alt down}"), Sleep(15)
+    for m in HELD
+        SendEvent("{" m " down}"), Sleep(15)
     t := QPC()
     SendEvent("{" key " down}{" key " up}")
     SendLevel(0)
@@ -305,7 +320,8 @@ PressKey(key) {
 }
 ReleaseModifiers() {
     SendLevel(1)
-    SendEvent("{Alt up}"), Sleep(10), SendEvent("{LWin up}"), Sleep(10), SendEvent("{Ctrl up}")
+    loop HELD.Length
+        SendEvent("{" HELD[HELD.Length + 1 - A_Index] " up}"), Sleep(10)
     SendLevel(0)
 }
 
