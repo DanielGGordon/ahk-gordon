@@ -692,6 +692,12 @@ class ShortcutEditor {
                 list.Push({id: "F7", kind: "warn", text: X " has no Ctrl, Win or Alt. " X " would stop working as a normal key in every program."})
             else if !InStr(mods, "#") && (InStr(mods, "^") ? !InStr(mods, "!") : InStr(mods, "!"))
                 list.Push({id: "F8", kind: "warn", text: "Programs use Ctrl and Alt shortcuts themselves. " X " would no longer reach them."})
+            if Shortcut.Keyboard.Has(id)
+                list.Push({id: "F9", kind: "warn", text: X " is a keyboard key in keyboard-keys.ahk (" Shortcut.ActionText(Shortcut.Keyboard[id].action)
+                    . "). hotkeys.ahk would take it and that keyboard key would stop working."})
+            else if Shortcut.KeyboardSkipped.Has(id)            ; hotkeys.ahk took it at start: that row was skipped
+                list.Push({id: "F9", kind: "warn", text: X " is a keyboard key in keyboard-keys.ahk (" Shortcut.ActionText(Shortcut.KeyboardSkipped[id].action)
+                    . "). hotkeys.ahk has taken it, so that keyboard key does nothing."})
         }
         return res
     }
@@ -763,9 +769,12 @@ class ShortcutEditor {
                 err := wrote ? this._PutBack(path) : ""
                 if err = ""                     ; else the list still matches the old bytes: the next Apply reads the file again (8.5)
                     this._modelBytes := this._ReadBytes(path)
-                this._SetBanner(!wrote ? "AutoHotkey does not accept hotkeys.ahk: " v.line ". The script was not restarted."
-                    : err = "" ? "AutoHotkey does not accept the new hotkeys.ahk, so it was put back as it was: " v.line
-                    : this._PutBackFailed("AutoHotkey does not accept the new hotkeys.ahk (" v.line ")", err), "danger")
+                ; the error can be in another file of the script (a mistake in keyboard-keys.ahk): name that file
+                other := v.file != "" && v.file != "hotkeys.ahk" ? v.file : ""
+                this._SetBanner(!wrote ? "AutoHotkey does not accept " (other != "" ? other : "hotkeys.ahk") ": " v.line ". The script was not restarted."
+                    : err = "" ? (other != "" ? "AutoHotkey does not accept " other ", so hotkeys.ahk was put back as it was: "
+                        : "AutoHotkey does not accept the new hotkeys.ahk, so it was put back as it was: ") v.line
+                    : this._PutBackFailed("AutoHotkey does not accept " (other != "" ? other : "the new hotkeys.ahk") " (" v.line ")", err), "danger")
                 this._Log("rollback", {by: "validate", why: v.line, putBack: wrote ? (err = "" ? "ok" : err) : "nothing written"})
                 this._Log("apply", {step: "validate", code: v.code, stderr: v.line, steps: RTrim(steps)})
                 return "validate"
@@ -840,7 +849,8 @@ class ShortcutEditor {
         return loading
     }
 
-    ; /Validate through cmd, stderr to a file, hidden, at most 5 s: {code, line}
+    ; /Validate through cmd, stderr to a file, hidden, at most 5 s: {code, line, file}; file = the name of the
+    ; file AutoHotkey's first error is in ("hotkeys.ahk", "keyboard-keys.ahk"), "" when the line names none
     static _RunValidate() {
         err := A_Temp "\ahk-gordon-validate-" ProcessExist() ".txt"
         try FileDelete(err)
@@ -871,13 +881,14 @@ class ShortcutEditor {
         }
         try FileDelete(err)
         ; "C:\x\hotkeys.ahk (23) : ==> Missing """  ->  "hotkeys.ahk (23): Missing """"
+        fname := ""
         if RegExMatch(line, "^(.*?)\s*\((\d+)\)\s*:\s*==>\s*(.*)$", &m) {
             SplitPath(m[1], &fname)
             line := fname " (" m[2] "): " m[3]
         }
         if code = -2
-            line := "the check took more than 5 s"
-        return {code: code, line: line}
+            line := "the check took more than 5 s", fname := ""
+        return {code: code, line: line, file: fname}
     }
 
     ; 8.5: the file changed while the window was open. Read it again, keep what still fits.

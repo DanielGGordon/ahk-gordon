@@ -19,6 +19,9 @@
 # torect at D1 and D4 (in process); save-keys.ahk all at D1 and D4 (the real F-keys through main.ahk).
 # The shortcut editor (docs/shortcut-editor-design.md section 11): editor-test.ahk all at D1 (reader, writer,
 # findings in process), editor-keys.ahk all at D1 and D4 (the real window through main.ahk).
+# The keyboard keys (keyboard-keys.ahk): keyboard-test.ahk all at D1 (table, format, binder in process), and at
+# D1 through main.ahk snap-keys.ahk keys=keyboard and split-keys.ahk layouts,held keys=keyboard (a held layout
+# chord splits once); picker-keys.ahk all includes Shift+Alt+F24 pressed (keyboard) and held (hold: opens once).
 # Output: test/artifacts/run-<stamp>/<display>.jsonl plus the screenshots of every measured layout.
 # The display goes back to 1280x800 at 100% at the end. Exit code 1 if anything failed.
 # Needs the VM up (`winvm up`); never shuts it down.
@@ -109,6 +112,7 @@ for d in $DISPLAYS; do
   if [ "$d" = D1 ]; then
     step "$d-save-model" "$d-save.jsonl" save-test.ahk model,file,taskbar
     step "$d-editor-test" "$d-editor.jsonl" editor-test.ahk all
+    step "$d-keyboard-test" "$d-keyboard.jsonl" keyboard-test.ahk all
   fi
   if [ "$d" = D1 ] || [ "$d" = D4 ]; then
     step "$d-save-torect" "$d-save.jsonl" save-test.ahk torect
@@ -120,12 +124,15 @@ for d in $DISPLAYS; do
   if [ "$d" = D1 ] || [ "$d" = D4 ]; then
     ./vm.sh main >/dev/null; sleep 3
     if [ "$d" = D1 ]; then step "$d-3" "$d-keys.jsonl" snap-keys.ahk explorer; fi
+    # keyboard-keys.ahk: the 28 single-window chords a QMK keyboard sends (Ctrl+Shift+Alt+F13 ...)
+    if [ "$d" = D1 ]; then step "$d-keyboard-keys" "$d-keyboard.jsonl" snap-keys.ahk keys=keyboard notepad; fi
     step "$d-26" "$d-keys.jsonl" snap-keys.ahk notepad explorer edge taskmgr
     # fix round 2: no Notepad key tips after a Ctrl+Win+Alt hotkey, in every modifier release order
     step "$d-keytip" "$d-keys.jsonl" keytip.ahk
     # the layout picker through the same main.ahk: real hotkey, every tile by mouse and by keyboard, the grids
     step "$d-picker-keys" "$d-picker.jsonl" picker-keys.ahk all regedit notepad explorer
     # the multi-window layouts (Ctrl+Win+Alt+1..6) through the same main.ahk; its last part restarts main.ahk
+    if [ "$d" = D1 ]; then step "$d-split-keyboard" "$d-keyboard.jsonl" split-keys.ahk layouts,held keys=keyboard "tag=$d-keyboard"; fi
     step "$d-split" "$d-split.jsonl" split-keys.ahk all "tag=$d"
     # the saved arrangements: main.ahk started again with its logs (split-keys' last part restarted it without
     # SNAP_SAVE_LOG / SNAP_SAVE_FILE)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test/vm.sh -- run this repo's AutoHotkey test scripts on the Windows 11 VM (winvm).
 #
-#   test/vm.sh sync                       copy main.ahk, hotkeys.ahk, lib\ to C:\ahk-gordon and
+#   test/vm.sh sync                       copy main.ahk, hotkeys.ahk, keyboard-keys.ahk, lib\ to C:\ahk-gordon and
 #                                         test/*.ahk, test/*.ps1, test/lib to C:\ahk-gordon\test
 #   test/vm.sh run <script.ahk> [args]    sync, run in the desktop session, print its stdout (JSON lines)
 #   test/vm.sh bg  <script.ahk> [args]    sync, start detached (resident scripts)
@@ -31,7 +31,7 @@ sync() {
   cp "$ROOT"/*.ahk "$stage/ahk-gordon/test/" 2>/dev/null || true
   cp "$ROOT"/*.ps1 "$stage/ahk-gordon/test/" 2>/dev/null || true
   cp -r "$ROOT/lib" "$stage/ahk-gordon/test/"
-  cp "$REPO/main.ahk" "$REPO/hotkeys.ahk" "$stage/ahk-gordon/"
+  cp "$REPO/main.ahk" "$REPO/hotkeys.ahk" "$REPO/keyboard-keys.ahk" "$stage/ahk-gordon/"
   cp -r "$REPO/lib" "$stage/ahk-gordon/"
   winvm ssh 'New-Item -ItemType Directory -Force C:\ahk-gordon\run, C:\ahk-gordon\out | Out-Null' >/dev/null
   winvm push "$stage/ahk-gordon" C:/ >/dev/null

@@ -627,10 +627,17 @@ the state word shows the gravest, the detail line all of them. Chords are compar
 | F6 | all four modifiers | warning | `Ctrl+Win+Alt+Shift is the Office key: pressing those four opens Copilot or an Office program.` |
 | F7 | no Ctrl, Win or Alt (nothing, or Shift only) | warning | `X has no Ctrl, Win or Alt. X would stop working as a normal key in every program.` |
 | F8 | Ctrl or Alt, not both, no Win | warning | `Programs use Ctrl and Alt shortcuts themselves. X would no longer reach them.` |
+| F9 | the chord is a key of `keyboard-keys.ahk` (`Shortcut.Keyboard`) | warning | `X is a keyboard key in keyboard-keys.ahk (Top Left Quarter). hotkeys.ahk would take it and that keyboard key would stop working.` |
+| F9 | the same, for a row of `keyboard-keys.ahk` skipped at start because `hotkeys.ahk` already had its chord (`Shortcut.KeyboardSkipped`) | warning | `X is a keyboard key in keyboard-keys.ahk (Top Left Quarter). hotkeys.ahk has taken it, so that keyboard key does nothing.` |
 
 F6 was seen on the VM: Ctrl+Win+Alt+Shift pressed alone opened the Copilot app (section 12, A). F7 is the
 "bare key" of the brief: allowed, after the confirmation of section 6.2. F8 is a reminder, not a list:
-which program uses which Ctrl or Alt chord is not something the editor can know.
+which program uses which Ctrl or Alt chord is not something the editor can know. F9 (added with
+`keyboard-keys.ahk`, see the README's "Keyboard keys"): the editor neither lists nor writes that file, and at
+start a chord bound by both files stays `hotkeys.ahk`'s, so without the warning a row given such a chord would
+silently take a keyboard key away. Once such a chord has been applied and the script restarted, that row of
+`keyboard-keys.ahk` is skipped and not bound, so the editor also reads the skipped rows: the row that took the
+chord keeps its warning, and so does any other row given that chord later.
 
 **Chords Windows itself owns (F5).** One table in the editor, `ShortcutEditor.WindowsKeys`: rows of
 `[hotkey, what it does]`. Source: Microsoft's page "Keyboard shortcuts in Windows", Windows 11, read
@@ -739,7 +746,10 @@ with its time:
    window and the pending changes, banner in `danger`: `AutoHotkey does not accept the new hotkeys.ahk,
    so it was put back as it was: hotkeys.ahk (23): Missing """`. The editor cannot cause a load error
    itself (it only writes key names between existing quotes), so this means the file, or another file of
-   the script, was already broken; the banner's text is AutoHotkey's own first error line.
+   the script, was already broken; the banner's text is AutoHotkey's own first error line. When that line
+   is in another file of the script (a mistake in `keyboard-keys.ahk`, which `main.ahk` includes), the
+   banner names that file instead of blaming `hotkeys.ahk`: `AutoHotkey does not accept keyboard-keys.ahk,
+   so hotkeys.ahk was put back as it was: keyboard-keys.ahk (25): ...`.
 6. **Mark.** Write `hotkeys.ahk.applied`: time, number of changed rows, size and a checksum of the new
    file. The next instance reads and deletes it (section 8.3).
 7. **Restart.** `Reload()`. Buttons disabled, summary `Restarting...`. A 3 s timer is armed (section 8.2).

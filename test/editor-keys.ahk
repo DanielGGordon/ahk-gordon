@@ -19,15 +19,16 @@
 ;              click): exactly those two lines of hotkeys.ahk differ from the backup, the backup is the shipped file,
 ;              no .tmp / .applied; the script restarted (another process id), the tooltip says so; Ctrl+Win+Alt+Q
 ;              puts the test window on the left half, Ctrl+Win+Alt+Left does nothing, Ctrl+Alt+P opens the picker,
-;              Ctrl+Win+Alt+Space does not; then Reset all + Apply:
+;              Ctrl+Win+Alt+Space does not, keyboard-keys.ahk's Ctrl+Shift+Alt+F16 still snaps; then Reset all + Apply:
 ;              the shipped bytes exactly
 ;   modifier   E24  the shared modifier to Ctrl+Alt+Shift: every plain row shows Ctrl+Alt+Shift+<its key>;
 ;              Apply (Ctrl+Enter): only the SnapModifier line differs; Ctrl+Alt+Shift+Left snaps, Ctrl+Win+Alt+Left
 ;              does nothing; Shift alone is refused, a letter is refused
 ;   conflicts  E23  a duplicate (confirm, both rows "duplicate", Apply off, cleared by a third chord), Win+D
 ;              (Windows' own: confirm, Esc keeps the old key), Win+E taken after Enter ("warning"), Win+L and
-;              Ctrl+Alt+Delete refused, the Office key and Ctrl+Q warned, F13 alone taken as "$F13"; Delete on a
-;              row and Reset all put the defaults back
+;              Ctrl+Alt+Delete refused, the Office key and Ctrl+Q warned, Ctrl+Shift+Alt+F13 (a key of
+;              keyboard-keys.ahk) warned, F13 alone taken as "$F13"; Delete on a row and Reset all put the
+;              defaults back
 ;   leave      E22 E17  a capture ends, the keyboard and the hotkeys given back, on a click outside the card, on
 ;              another window activated (the snap key then works on it) and after the idle limit; ten openings
 ;              timed (the editor's own "open" log: key handled to window shown)
@@ -35,6 +36,10 @@
 ;              banner says the file changed; one key changed, Apply: AutoHotkey's check fails, the file is put
 ;              back (equal to the broken file), the banner quotes AutoHotkey's error with its line, same process,
 ;              the old keys still work, the change still pending
+;   badkeys    keyboard-keys.ahk broken by hand while the script runs (a missing quote): one key of hotkeys.ahk
+;              changed, Apply: AutoHotkey's check fails on keyboard-keys.ahk, hotkeys.ahk is put back (the shipped
+;              bytes), the banner names keyboard-keys.ahk and quotes AutoHotkey's error with its line, same
+;              process, the change still pending; keyboard-keys.ahk is put back afterwards
 ;   startfail  E29  a line in hotkeys.ahk that throws once at start after the Apply: the new instance puts the
 ;              backup back and starts once more; the third instance shows the "did not load" banner; old keys work
 ;   readonly   E5   a row written with a variable key: listed read-only with the reason; Enter on it does
@@ -60,6 +65,7 @@ DetectHiddenWindows(false)
 
 ROOT := "C:\ahk-gordon"
 HK := ROOT "\hotkeys.ahk"
+KK := ROOT "\keyboard-keys.ahk"
 EDLOG := ROOT "\out\editor.jsonl"
 FAILS := 0, CHECKS := 0
 CWA := ["Ctrl", "LWin", "Alt"]
@@ -69,13 +75,14 @@ if !IsObject(SHIPPED) {
     ExitApp(1)
 }
 SHIPPED_TEXT := Decode(SHIPPED)
+KK_SHIPPED := ReadBytes(KK)
 
 parts := []
 for a in A_Args
     for p in StrSplit(a, ",")
         parts.Push(p)
 if !parts.Length || parts[1] = "all"
-    parts := ["list", "cancel", "apply", "modifier", "conflicts", "leave", "badfile", "startfail", "readonly", "bom", "rofile", "changed", "novalidate", "slowload"]
+    parts := ["list", "cancel", "apply", "modifier", "conflicts", "leave", "badfile", "badkeys", "startfail", "readonly", "bom", "rofile", "changed", "novalidate", "slowload"]
 
 FindMain()
 if !MAIN_PID {
@@ -95,6 +102,7 @@ for part in parts {
             case "conflicts": PartConflicts()
             case "leave":     PartLeave()
             case "badfile":   PartBadFile()
+            case "badkeys":   PartBadKeys()
             case "startfail": PartStartFail()
             case "readonly":  PartReadOnly()
             case "bom":       PartBom()
@@ -117,6 +125,8 @@ ExitApp(FAILS ? 1 : 0)
 
 AtExit(*) {
     try TARGET.Destroy()
+    if IsSet(KK_SHIPPED) && IsObject(KK_SHIPPED) && !(Decode(ReadBytes(KK)) == Decode(KK_SHIPPED))
+        try WriteBytes(KK, KK_SHIPPED)
     if !(Decode(ReadBytes(HK)) == SHIPPED_TEXT)
         try WriteBytes(HK, SHIPPED)
 }
@@ -328,7 +338,7 @@ RestoreShipped(part) {
     if changed
         WriteBytes(HK, SHIPPED)
     ; the script must run the shipped file: restarted when the file was changed or the editor is open
-    if changed || Editor() || !FindMain() || part = "startfail" || part = "readonly" || part = "badfile" || part = "novalidate" || part = "slowload"
+    if changed || Editor() || !FindMain() || part = "startfail" || part = "readonly" || part = "badfile" || part = "badkeys" || part = "novalidate" || part = "slowload"
         StartMain()
     Check("after " part ": hotkeys.ahk is the shipped file", FileText(HK) == SHIPPED_TEXT)
 }
@@ -697,6 +707,8 @@ PartApply() {
     Check("apply: Ctrl+Win+Alt+Q now puts a window on the left half", res = "left", {result: res, msFromApplyToStart: ms})
     res := PressAtTarget(CWA, "Left")
     Check("apply: Ctrl+Win+Alt+Left no longer moves it", res = "none", {result: res})
+    res := PressAtTarget(["Ctrl", "Shift", "Alt"], "F16")
+    Check("apply: keyboard-keys.ahk still loaded after the restart: Ctrl+Shift+Alt+F16 puts a window on the left half", res = "left", {result: res})
     ; Ctrl+Alt+P opens the picker (its log), Ctrl+Win+Alt+Space no longer does
     PlaceTarget()
     pl := ROOT "\out\picker.jsonl"
@@ -847,6 +859,16 @@ PartConflicts() {
     mark := MarkLog()
     Tap("Escape")
     WaitView((v) => F(v, "state") = "list", mark, 2000)
+    ; F9: a chord keyboard-keys.ahk binds (Top Left Quarter): asked first, the keyboard key not fired; Esc keeps the old key
+    f0 := FrameOf(Editor())                     ; the active window: the keyboard key, had it fired, would snap it
+    v := CaptureChord("SnapKeys/SnapTopHalf", ["Ctrl", "Shift", "Alt"], "F13")
+    Check("conflicts: a keyboard-keys.ahk chord warns that the keyboard key would stop working", F(v, "state") = "confirm"
+        && F(v, "msg") = "Ctrl+Alt+Shift+F13 is a keyboard key in keyboard-keys.ahk (Top Left Quarter). hotkeys.ahk would take it and that keyboard key would stop working."
+        && F(v, "msgKind") = "warn" && RectEq(FrameOf(Editor()), f0), {view: v, editorMoved: !RectEq(FrameOf(Editor()), f0)})
+    mark := MarkLog()
+    Tap("Escape")
+    WaitView((v) => F(v, "state") = "list", mark, 2000)
+    Check("conflicts: Esc keeps the old key", RowById("SnapKeys/SnapTopHalf").text = "Ctrl+Win+Alt+Up")
     ; F7: F13 alone, Enter: "$F13"
     v := CaptureChord("SnapKeys/SnapBottomHalf", [], "F13")
     Check("conflicts: F13 alone warns that it has no Ctrl, Win or Alt", F(v, "state") = "confirm" && InStr(F(v, "msg"), "F13 has no Ctrl, Win or Alt.") = 1, {view: v})
@@ -955,6 +977,30 @@ PartBadFile() {
     Tap("Escape"), Sleep(150), Tap("Tab"), Sleep(80), Tap("Enter"), Sleep(300)
     res := PressAtTarget(CWA, "Left")
     Check("badfile: the old Ctrl+Win+Alt+Left still works", res = "left", {result: res})
+}
+
+; keyboard-keys.ahk is not the editor's file, but main.ahk includes it, so AutoHotkey's check of the script
+; fails on a mistake there too: the banner must name that file, not blame hotkeys.ahk
+PartBadKeys() {
+    pid := MAIN_PID
+    try {
+        WriteText(KK, Replaced(Decode(KK_SHIPPED), '["^!+F13",', '["^!+F13,'))
+        PlaceTarget()
+        OpenEditor()
+        CaptureChord("SnapKeys/SnapLeftHalf", CWA, "q")
+        WaitView((v) => F(v, "state") = "list", 0, 2000)
+        mark := MarkLog()
+        ClickButton("apply")
+        v := WaitView((v) => InStr(F(v, "banner"), "AutoHotkey does not accept"), mark, 4000)
+        Check("badkeys: the check fails and the banner names keyboard-keys.ahk with AutoHotkey's error and its line", RegExMatch(F(v, "banner")
+            , "^AutoHotkey does not accept keyboard-keys\.ahk, so hotkeys\.ahk was put back as it was: keyboard-keys\.ahk \(\d+\): "), {banner: F(v, "banner")})
+        Check("badkeys: hotkeys.ahk is put back (the shipped bytes)", FileText(HK) == SHIPPED_TEXT)
+        Check("badkeys: same process", FindMain() = pid)
+        Check("badkeys: the change is still pending", RowById("SnapKeys/SnapLeftHalf").state = "changed")
+        Tap("Escape"), Sleep(150), Tap("Tab"), Sleep(80), Tap("Enter"), Sleep(300)
+    } finally
+        WriteBytes(KK, KK_SHIPPED)
+    Check("badkeys: keyboard-keys.ahk is put back", Decode(ReadBytes(KK)) == Decode(KK_SHIPPED))
 }
 
 PartStartFail() {

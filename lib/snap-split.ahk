@@ -22,6 +22,7 @@ class SnapSplit {
     ; first place, the one before it the second, and so on. A place is the name of a single-window layout of
     ; Snap.Layouts or a cell [cols, rows, col, row, colSpan, rowSpan]. A seventh split is one more row (plus
     ; a key in hotkeys.ahk and, if wanted, a one-line SnapSplit<Name> helper below).
+    ; Keymap Studio reads this table line by line (names and pictures of the keyboard keys): keep its row shape.
     static SplitRows := [
         ["TopBottom",    "Top and bottom",        ["TopHalf", "BottomHalf"]],
         ["LeftRight",    "Left and right",        ["LeftHalf", "RightHalf"]],

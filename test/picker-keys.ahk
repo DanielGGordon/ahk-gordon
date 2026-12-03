@@ -30,6 +30,14 @@
 ;            physical for the guard); not part of `all`.
 ;   pixels   P15: the first screen opened by the hotkey, pixel for pixel against pickgeo's picture, and the
 ;            panel's DPI equal to the monitor's (run after a live scale change: no blur, no stretch)
+;   keyboard keyboard-keys.ahk's picker chord, Shift+Alt+F24, pressed as a keyboard sends it: the first press
+;            opens the complete panel on the target (the picker's log: "open" for it), the second closes it
+;            ("close", why "hotkey") and the target has the focus again, nothing moved
+;   hold     a picker key held past the auto-repeat delay opens the picker once and it stays open, for
+;            Ctrl+Win+Alt+Space and for keyboard-keys.ahk's Shift+Alt+F24; after the release the next press
+;            closes it. The control: the same F24 repeats without the key marked physically down open and
+;            close the panel again and again (what the picker did before the fix), so the test can see it.
+;            How the hold is made: see HoldKey below.
 ;
 ; One JSON line per check; a summary with the worst click-to-frame time. Exit code 1 on any failure.
 #Include lib\winprobe.ahk
@@ -49,7 +57,7 @@ loop A_Args.Length - 1
 if !kinds.Length
     kinds := ["regedit"]
 if parts[1] = "all"
-    parts := ["pixels", "tiles", "grids", "keys", "close", "hover", "redirect", "refuse", "states", "focus", "timing"]
+    parts := ["pixels", "tiles", "grids", "keys", "close", "hover", "redirect", "refuse", "states", "focus", "timing", "keyboard", "hold"]
 
 DetectHiddenWindows(true)
 MAIN := WinExist("ahk-gordon\main.ahk ahk_class AutoHotkey")
@@ -94,6 +102,8 @@ for part in parts {
         case "pixels":   PartPixels(kinds[1])
         case "held":     PartHeld(kinds[1])
         case "focus":    PartFocus(kinds[1])
+        case "keyboard": PartKeyboard(kinds[1])
+        case "hold":     PartHold(kinds[1])
         default:        Check("unknown part " part, false)
     }
 }
@@ -1068,4 +1078,122 @@ Median(list) {
         a[j2 + 1] := v
     }
     return Round(Mod(n, 2) ? a[(n + 1) // 2] : (a[n // 2] + a[n // 2 + 1]) / 2, 1)
+}
+
+; ================================================================ keyboard-keys.ahk's picker chord
+
+; Shift, Alt down one by one, F24, the modifiers released 90 ms later (as PressHotkey does for its chord)
+PressShiftAltF24() {
+    SendLevel(1)
+    SendEvent("{Shift down}"), Sleep(15), SendEvent("{Alt down}"), Sleep(15)
+    t := QPC()
+    SendEvent("{F24 down}{F24 up}")
+    SendLevel(0)
+    SetTimer(ReleaseShiftAlt, -90)
+    return t
+}
+ReleaseShiftAlt() {
+    SendLevel(1)
+    SendEvent("{Alt up}"), Sleep(10), SendEvent("{Shift up}")
+    SendLevel(0)
+}
+
+PartKeyboard(kind) {
+    hwnd := Target(kind)
+    if !Check("keyboard: target " kind, hwnd)
+        return
+    Floating(hwnd), G := Geo(hwnd)
+    before := RectStr(FrameOf(hwnd))
+    NewLog()
+    t0 := PressShiftAltF24()
+    ms := WaitUntil(() => Visible(PANEL) && FirstOnScreen(G), t0, 1500)
+    while QPC() - t0 < 300
+        Sleep(10)
+    opened := LogHas('"ev":"open".*"target":"0x' Format("{:X}", hwnd) '"')
+    Check("keyboard: Shift+Alt+F24 opens the complete panel on the target", ms >= 0 && opened != "", {ms: ms, log: opened})
+    t0 := PressShiftAltF24()
+    ms := WaitUntil(() => !Visible(PANEL), t0, 1000)
+    while QPC() - t0 < 400
+        Sleep(10)
+    closed := LogHas('"ev":"close","why":"hotkey"')
+    Check("keyboard: Shift+Alt+F24 again closes it, the target active again, not moved", ms >= 0 && closed != "" && WinExist("A") = hwnd
+        && RectStr(FrameOf(hwnd)) = before, {ms: ms, log: closed, foreground: WinExist("A") = hwnd, frame: RectStr(FrameOf(hwnd)), was: before})
+    if Visible(PANEL)
+        SendEvent("{Esc}"), Sleep(200)
+}
+
+; ================================================================ held picker keys
+
+; A key held down on a real keyboard sends one key-down, then, after the auto-repeat delay (about 500 ms),
+; another key-down about every 33 ms until the key-up. The picker ignores the repeats while its timer sees the
+; key physically down (GetKeyState(key, "P"), which main.ahk's keyboard hook keeps). This VM's keyboard
+; (QEMU's PS/2) cannot send F24 and never repeats, and keys sent by a program are never physically down for
+; AutoHotkey. So the hold is made in two layers: the key is marked physically down and up with SendInput and
+; dwExtraInfo 0xFFC3D44E (AutoHotkey's KEY_PHYS_IGNORE: its hook counts such an event as a physical one and
+; fires no hotkey with it; checked on the VM: GetKeyState "P" reads 1 for it, 0 for extra 0, 0xFFC3D44F,
+; 0xFFC3D44D), and the press and its repeats are ordinary key-downs (SendLevel 1) that fire the hotkey.
+; physical false: the repeats alone (the control). Returns the picker log's lines from the press on.
+HoldKey(mods, key, vk, sc, physical := true) {
+    NewLog()
+    SendLevel(1)
+    for m in mods
+        SendEvent("{" m " down}"), Sleep(15)
+    if physical
+        PhysKey(vk, sc, false)
+    SendEvent("{" key " down}"), Sleep(500)
+    loop 20                                              ; 20 repeats, about 0.7 s
+        SendEvent("{" key " down}"), Sleep(33)
+    SendEvent("{" key " up}")
+    if physical
+        PhysKey(vk, sc, true)
+    loop mods.Length
+        SendEvent("{" mods[mods.Length + 1 - A_Index] " up}"), Sleep(10)
+    SendLevel(0)
+    Sleep(400)
+    return NewLog()
+}
+
+PhysKey(vk, sc, up) {
+    buf := Buffer(40, 0)                                 ; INPUT (64-bit): type, then KEYBDINPUT at 8
+    NumPut("uint", 1, buf, 0), NumPut("ushort", vk, buf, 8), NumPut("ushort", sc, buf, 10)
+    NumPut("uint", up ? 2 : 0, buf, 12), NumPut("uptr", 0xFFC3D44E, buf, 24)
+    DllCall("SendInput", "uint", 1, "ptr", buf, "int", 40)
+}
+
+OpensCloses(lines) {
+    o := 0, c := 0
+    for line in lines
+        if InStr(line, '"ev":"open"')
+            o++
+        else if InStr(line, '"ev":"close"')
+            c++
+    return {opens: o, closes: c}
+}
+
+PartHold(kind) {
+    hwnd := Target(kind)
+    if !Check("hold: target " kind, hwnd)
+        return
+    for c in [["Ctrl+Win+Alt+Space", ["Ctrl", "LWin", "Alt"], "Space", 0x20, 0x39, () => PressHotkey()]
+            , ["Shift+Alt+F24 (keyboard-keys.ahk)", ["Shift", "Alt"], "F24", 0x87, 0x76, () => PressShiftAltF24()]] {
+        Floating(hwnd)
+        n := OpensCloses(HoldKey(c[2], c[3], c[4], c[5]))
+        open := Visible(PANEL)
+        Check("hold: " c[1] " held past the auto-repeat delay (20 repeats) opens the picker once and it stays open"
+            , n.opens = 1 && n.closes = 0 && open, {opens: n.opens, closes: n.closes, openAtEnd: open})
+        NewLog()
+        t0 := c[6].Call(), ms := WaitUntil(() => !Visible(PANEL), t0, 1000)
+        Sleep(400)
+        closed := LogHas('"ev":"close","why":"hotkey"')
+        Check("hold: " c[1] " released, the next press closes it", ms >= 0 && closed != "" && WinExist("A") = hwnd
+            , {ms: ms, log: closed, foreground: WinExist("A") = hwnd})
+        CloseIfOpen()
+    }
+    ; the control: the same repeats with F24 never physically down
+    Floating(hwnd)
+    n := OpensCloses(HoldKey(["Shift", "Alt"], "F24", 0x87, 0x76, false))
+    Check("hold: control: Shift+Alt+F24 repeats without F24 physically down toggle the picker (the test sees a flicker)"
+        , n.opens + n.closes > 2, {opens: n.opens, closes: n.closes})
+    CloseIfOpen()
+    Sleep(300)
 }
