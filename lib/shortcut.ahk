@@ -16,6 +16,9 @@ class Shortcut {
     ; the name of the function each one calls. Kept apart from Bound, which the shortcut editor compares with
     ; the rows of hotkeys.ahk; the editor reads this map to warn before a row of hotkeys.ahk takes one of them.
     static Keyboard := Map()
+    ; Id -> {hotkey, action}: the rows of keyboard-keys.ahk that were skipped because hotkeys.ahk already has
+    ; their chord. With Keyboard, every row of that file: the editor warns about both.
+    static KeyboardSkipped := Map()
 
     ; {ok, own, mods, key, why}: mods as written; own true for an own chord; ok false with why
     ; ("unsupported", "unknown key"). A string that is fine but names a key AutoHotkey does not know has
@@ -180,7 +183,15 @@ class Shortcut {
 
     static Register(hotkey) => this.Bound.Push(hotkey)
 
-    static RegisterKeyboard(hotkey, action) => this.Keyboard[this.Id(hotkey)] := {hotkey: hotkey, action: action}
+    ; a row of keyboard-keys.ahk: bound (Keyboard), or skipped because hotkeys.ahk has its chord (KeyboardSkipped)
+    static RegisterKeyboard(hotkey, action, skipped := false) {
+        id := this.Id(hotkey)
+        into := skipped ? this.KeyboardSkipped : this.Keyboard
+        other := skipped ? this.Keyboard : this.KeyboardSkipped
+        if other.Has(id)                                       ; a later KeyboardKeysBind call decides
+            other.Delete(id)
+        into[id] := {hotkey: hotkey, action: action}
+    }
 
     ; an action function's name as a person reads it: without its leading "Snap", a space before every capital
     ; that follows a lower-case letter or a digit ("SnapLeftTwoThirds" -> "Left Two Thirds"). Keymap Studio

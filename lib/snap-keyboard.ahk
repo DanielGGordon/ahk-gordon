@@ -9,9 +9,9 @@
 ;
 ; Every key carries its own modifiers ("^!+F13"); there is no shared modifier here. The shortcut editor does
 ; not list or change these keys. A chord that hotkeys.ahk already binds stays hotkeys.ahk's: that row is
-; skipped and named in a tooltip at start. The keys are recorded in Shortcut.Keyboard, never in
-; Shortcut.Bound: the editor compares Bound with the rows of hotkeys.ahk, and reads Keyboard to warn before it
-; gives a row of hotkeys.ahk one of these chords.
+; skipped and named in a tooltip at start. The keys are recorded in Shortcut.Keyboard (the skipped ones in
+; Shortcut.KeyboardSkipped), never in Shortcut.Bound: the editor compares Bound with the rows of hotkeys.ahk,
+; and reads both maps to warn when a row of hotkeys.ahk has one of these chords or is given one.
 #Include %A_LineFile%\..\snap-picker.ahk
 #Include %A_LineFile%\..\snap-split.ahk
 
@@ -65,6 +65,7 @@ KeyboardKeysBind(table) {
     for r in rows {
         if taken.Has(r.id) {                                   ; hotkeys.ahk wins
             SnapKeyboard.Skipped.Push({key: r.key, action: r.action.Name})
+            Shortcut.RegisterKeyboard(r.key, r.action.Name, true)   ; so the editor still warns about it
             continue
         }
         switch r.kind {

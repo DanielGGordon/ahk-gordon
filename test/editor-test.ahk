@@ -15,7 +15,8 @@
 ;             once read back as pending
 ;   shapes    E5  hand-edited shapes: the read-only scope and reason; a write leaves read-only lines alone
 ;   findings  E7  every row of the Windows table found; none for the shipped keys; F1 F2 F3 F4 F6 F7 F8;
-;             F9 for a chord of keyboard-keys.ahk, with its action's name
+;             F9 for a chord of keyboard-keys.ahk, with its action's name, bound or skipped at start (a chord
+;             hotkeys.ahk already had)
 ;   shortcut  E8  Parse / Hotkey / Key / Text / Id over a table; Text gives today's hints for the defaults
 ;   files     a real file with a byte order mark read whole; the backup of a read-only file, twice; the
 ;             put-back done, missing and blocked; the file losing a row while open keeps the current row by id
@@ -264,6 +265,29 @@ PartFindings() {
     Check("findings: F9's text names the chord and the keyboard key's action"
         , t == "Ctrl+Alt+Shift+F13 is a keyboard key in keyboard-keys.ahk (Top Left Quarter). hotkeys.ahk would take it and that keyboard key would stop working."
         , {text: t})
+    ; F9 after the restart: hotkeys.ahk now has Ctrl+Alt+Shift+F13 (written +^!F13), so the binder skipped that
+    ; row of keyboard-keys.ahk and it is not in Shortcut.Keyboard. The warning must stay, for the row that has
+    ; the chord and for any row given it later.
+    savedBound := Shortcut.Bound, savedKb := Shortcut.Keyboard, savedSkip := Shortcut.KeyboardSkipped, savedNotify := Snap.Notify
+    try {
+        Snap.Notify := "off"
+        Shortcut.Bound := ["+^!F13"], Shortcut.Keyboard := Map(), Shortcut.KeyboardSkipped := Map()
+        KeyboardKeysBind(KeyboardKeys)
+        r.key := "^!+F13"
+        t := ""
+        for x in ShortcutEditor.Findings(m)[ri]
+            if x.id = "F9"
+                t := x.text
+        r.key := "Left"
+        Check("findings: F9 also for a keyboard row skipped at start (hotkeys.ahk took its chord), in any modifier order"
+            , !Shortcut.Keyboard.Has(Shortcut.Id("^!+F13")) && Shortcut.KeyboardSkipped.Has(Shortcut.Id("^!+F13")) && Shortcut.Keyboard.Count = 34
+            && Kinds("^!+F13") = "F9" && Kinds("!^+F13") = "F9" && Kinds("^+F17") = "F8 F9" && Kinds("^#!F13") = ""
+            , {keyboard: Shortcut.Keyboard.Count, skipped: Shortcut.KeyboardSkipped.Count, meh: Kinds("^!+F13")})
+        Check("findings: F9's text for a skipped keyboard row says the keyboard key does nothing"
+            , t == "Ctrl+Alt+Shift+F13 is a keyboard key in keyboard-keys.ahk (Top Left Quarter). hotkeys.ahk has taken it, so that keyboard key does nothing."
+            , {text: t})
+    } finally
+        Shortcut.Bound := savedBound, Shortcut.Keyboard := savedKb, Shortcut.KeyboardSkipped := savedSkip, Snap.Notify := savedNotify
     ; the shared modifier set to Win: the plain rows whose key Windows owns
     Row(m, "modifier").key := "#"
     n := 0, want := 0

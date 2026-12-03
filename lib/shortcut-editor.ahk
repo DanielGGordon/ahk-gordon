@@ -695,6 +695,9 @@ class ShortcutEditor {
             if Shortcut.Keyboard.Has(id)
                 list.Push({id: "F9", kind: "warn", text: X " is a keyboard key in keyboard-keys.ahk (" Shortcut.ActionText(Shortcut.Keyboard[id].action)
                     . "). hotkeys.ahk would take it and that keyboard key would stop working."})
+            else if Shortcut.KeyboardSkipped.Has(id)            ; hotkeys.ahk took it at start: that row was skipped
+                list.Push({id: "F9", kind: "warn", text: X " is a keyboard key in keyboard-keys.ahk (" Shortcut.ActionText(Shortcut.KeyboardSkipped[id].action)
+                    . "). hotkeys.ahk has taken it, so that keyboard key does nothing."})
         }
         return res
     }

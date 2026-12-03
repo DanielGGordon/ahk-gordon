@@ -374,7 +374,8 @@ F11::Snap.Layout("RightTwoThirds", hwnd)   ; a named layout, for an explicit win
 - Keyboard keys: `#Include lib\snap-keyboard.ahk`, then `KeyboardKeysBind([["^!+F13", SnapTopLeftQuarter],
   ...])` binds keys that each carry their own modifiers to snaps, layouts or `SnapOpenPicker` (opens or
   closes the picker). Call it after the other bind functions: a chord they bound is skipped
-  (`SnapKeyboard.Skipped`); the chords it bound are in `Shortcut.Keyboard`.
+  (`SnapKeyboard.Skipped`, and `Shortcut.KeyboardSkipped` for the shortcut editor); the chords it bound are in
+  `Shortcut.Keyboard`.
 - Saved arrangements: `#Include lib\snap-save.ahk`, then `SnapSaveSlot(n)` and `SnapRestoreSlot(n)`;
   `SnapSaveBind(modifier, [[key, "save" | "restore", slot], ...])` binds keys. `SnapSave.File` is the slot
   file, `SnapSave.Notify := false` turns the tooltips off; `SnapSave.Last` holds the latest result (which
