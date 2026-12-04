@@ -227,6 +227,9 @@ openings; worst 81 and 65 ms), and a click puts the window on its cell in 38 / 4
 **Ctrl+Win+Alt+S**, or **Edit shortcuts...** in the tray menu (a double-click on the tray icon does the
 same), opens a window with every shortcut of this repo: what it does and its keys. Click one, press the new
 keys, press **Apply**. The editor writes the new key into `hotkeys.ahk` and restarts the script.
+Double-clicking `lib\shortcut-editor.ahk` does the same: it opens the window in the running `main.ahk`
+(starting `main.ahk` first if it is not running) and exits. The editor itself always lives in `main.ahk`,
+which owns the keys it changes.
 
 ![The list of shortcuts, grouped by feature](docs/screenshots/shortcuts-1-list.png)
 *The list as it opens: the shared modifier first, then the Snapping group. Scrolled down come Layouts,
