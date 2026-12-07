@@ -226,8 +226,9 @@ the VM and try things first. After you finish, the forge runs the whole ladder i
 
 - Windows 11 Pro, one monitor 1280 x 800 at 100%, time zone UTC, user `Docker` (an administrator), UAC off (every
   process is elevated), no GPU, no sound card: the only audio device is **VB-Audio Virtual Cable** (play to
-  *CABLE Input*), which is enough for media to play. Microsoft Edge is installed; Google Chrome may be
-  (`C:\Program Files\Google\Chrome\Application\chrome.exe`) or may not. AutoHotkey v2.0 at
+  *CABLE Input*), which is enough for media to play. Microsoft Edge is installed, and so is Google Chrome
+  (`C:\Program Files\Google\Chrome\Application\chrome.exe`, enterprise MSI, since 2026-12-07; check it is still
+  there before relying on it). AutoHotkey v2.0 at
   `C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe`. The VM has the internet.
 - **Session 0 versus the desktop.** PowerShell over SSH (`forge-vm ps`) runs in session 0: files, installs and
   the registry work there, but it cannot see or touch windows, keys or the screen. Anything with windows goes
@@ -237,10 +238,10 @@ the VM and try things first. After you finish, the forge runs the whole ladder i
   Keep your files under `C:\Users\Public\forge\` (where `forge-vm push` puts them) or `C:\ahk-gordon\`.
 - **It keeps what you install**, for every later test. Install only what the script needs, silently, and name
   everything you installed or changed in your final answer (its `vmChanges`), with how to undo it.
-- **Chrome**: install it with Google's enterprise MSI, silently:
-  `Invoke-WebRequest https://dl.google.com/chrome/install/googlechromestandaloneenterprise64.msi -OutFile C:\Users\Public\forge\chrome.msi; Start-Process msiexec -Wait -ArgumentList '/i C:\Users\Public\forge\chrome.msi /qn'`
-  (skip it when `chrome.exe` already exists; Google's standard enterprise MSI, not yet tried on this VM, so
-  check that `chrome.exe` exists afterwards). Chrome refuses to start audio in a background tab without a
+- **Chrome**: when `chrome.exe` is missing, install it with Google's enterprise MSI, silently:
+  `$ProgressPreference = 'SilentlyContinue'; Invoke-WebRequest https://dl.google.com/chrome/install/googlechromestandaloneenterprise64.msi -OutFile C:\Users\Public\forge\chrome.msi; Start-Process msiexec -Wait -ArgumentList '/i C:\Users\Public\forge\chrome.msi /qn'; Remove-Item C:\Users\Public\forge\chrome.msi`
+  and check that `chrome.exe` exists afterwards. Keep the `$ProgressPreference` line: without it Windows
+  PowerShell's progress bar slows the 170 MB download to about 20 minutes, most of the time a job has. Chrome refuses to start audio in a background tab without a
   user gesture: a test that plays media launches Chrome with
   `--autoplay-policy=no-user-gesture-required`, plus `--user-data-dir=C:\Users\Public\forge\chrome-profile
   --no-first-run --no-default-browser-check` so no first-run screen gets in the way, and closes that
