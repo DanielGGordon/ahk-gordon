@@ -22,7 +22,9 @@ work area (the screen minus the taskbar). Every snap finishes in well under 400 
 another modifier, change the one line `SnapModifier := "^#!"`, or press **Ctrl+Win+Alt+S**: the shortcut
 editor changes any key for you and restarts the script (see below). A second set of keys, the chords a
 QMK keyboard sends for the same snaps (Ctrl+Shift+Alt+F13 and the like), lives in `keyboard-keys.ahk`
-(see *Keyboard keys* below).
+(see *Keyboard keys* below). Small scripts of their own ("pause Chrome", "type today's date") live in
+`scripts\` with their keys in `script-keys.ahk`, and **Ctrl+Shift+F24** brings this folder up to GitHub's
+`main` and restarts (see *Scripts and the Update key* below).
 
 ## Hotkeys
 
@@ -365,6 +367,51 @@ picker once and leaves it open (before this was fixed, every repeat of F24 opene
 VM's keyboard cannot hold F24 down, so the test marks the key as physically down itself (`test/README.md`,
 `picker-keys.ahk hold`). Not tested: the real keyboards themselves.
 
+## Scripts and the Update key
+
+Besides the snapping, `main.ahk` runs small scripts, one per file in `scripts\`, each bound to a chord that a
+key of Dan's QMK keyboards sends (Ctrl+Shift+Win+F13 and the like). Most are written by Keymap Studio's AHK
+forge: Dan describes a script in the Studio ("pause whatever is playing in Chrome"), an AI writes it and a test
+for it, the test runs on the Windows test VM, and the forge merges it into `main` and puts its chord on the key
+Dan chose. The convention, the exact file formats and the test contract are in
+[`scripts/README.md`](scripts/README.md).
+
+- `scripts\<Name>.ahk`: one function `Script_<Name>`, with four header lines (label, description, request, test
+  level) that the Studio shows.
+- `script-keys.ahk`: one `#Include` line and one table row (`["^+#F13", Script_PauseChrome],`) per script;
+  `main.ahk` includes it last. Each row is bound on its own (`lib\script-keyboard.ahk`): a row whose chord
+  `hotkeys.ahk` or `keyboard-keys.ahk` already uses, or that is wrong, is skipped and named in a tooltip at
+  start, and the other rows still work. An error inside a script shows as a tray notification ("PauseChrome
+  failed: ..."), never as AutoHotkey's error box.
+- The 35 window-snap rows of `keyboard-keys.ahk` are not touched by any of this.
+
+**The Update key: Ctrl+Shift+F24** (also the tray item "Update from GitHub"; in the Studio "Update AHK
+scripts"). Nothing new reaches this PC until it is pressed: there is no check at start and no timer. It
+(`lib\update.ahk`):
+
+1. runs git hidden (`C:\Program Files\Git\cmd\git.exe`, else `git.exe` on PATH), in this folder, which must be
+   a clone of ahk-gordon on `main`;
+2. `git fetch origin main` (60 s at most); already there: "Already up to date (9f2a1b0)." and nothing else;
+3. fast-forwards only: uncommitted edits to files the update does not touch stay (an Apply of the shortcut
+   editor changes `hotkeys.ahk`, which forge scripts never touch); an edit to a file the update changes, or
+   commits of this clone's own, refuse the update and nothing changes. Never a stash, never `reset --hard`;
+4. has AutoHotkey check the new version (`/Validate` of `main.ahk`, 30 s; a load-time warning counts as an
+   error); refused: `git reset --keep` back to the old commit, "The new version does not load (...), so the
+   update was undone. Still on <old>.";
+5. writes `update.last` (git-ignored: the old and new commit and the new commits' subjects) and restarts the
+   script (`Reload()`, the same AutoHotkey executable, so UI Access is kept);
+6. the new version, 3 s after a clean start, deletes `update.last` and shows "Updated to <sha>" with the
+   subjects ("Add script: Pause Chrome"). If instead it does not load, or throws or exits while it starts, the
+   update is undone the same way (`git reset --keep`) and the old version restarts and says so; this is the
+   shortcut editor's restart safety applied to the update. If the undo itself fails (a locked file), a message
+   box says so and gives the exact `git reset --keep` command to run by hand.
+
+Failures are a message box (title "AHK update", closes itself after 60 s): Git for Windows missing, not a clone
+on `main`, GitHub not reachable, local changes in the way, commits of the clone's own, the new version not
+loading. The PC's clone must be able to `git pull` without a prompt (Git Credential Manager signed in).
+**The first time**, this key does not exist yet on a PC: pull once by hand (`git pull` in this folder, then
+Reload from the tray menu).
+
 ## Use it from your own script
 
 ```ahk
@@ -471,6 +518,10 @@ test/vm.sh main && TIMEOUT=900 test/vm.sh run editor-keys.ahk all            # t
 test/vm.sh main && test/vm.sh run editor-keys.ahk shots                      # its pictures, into C:\ahk-gordon\out
 test/vm.sh run editor-test.ahk all                                           # its reader, writer and warnings in process
 test/vm.sh run keyboard-test.ahk all                                         # keyboard-keys.ahk: the table, its format, the binder
+test/vm.sh run script-keys-test.ahk                                          # script-keys.ahk and scripts\: format, table, binder
+bash test/forge-check.sh PauseChrome                                         # one script's whole ladder (scripts/README.md)
+bash test/update-test.sh                                                     # the Update key: a real clone, remote and restarts
+bash test/update-test.sh <sha>                                               # the same over the real history <sha>..HEAD
 test/vm.sh main && test/vm.sh run snap-keys.ahk keys=keyboard notepad        # the 28 keyboard snap chords through main.ahk
 test/vm.sh main && TIMEOUT=600 test/vm.sh run split-keys.ahk layouts keys=keyboard tag=D1   # the six layouts by their keyboard chords
 TIMEOUT=600 test/vm.sh run save-test.ahk all                                 # saved arrangements in process: matching, monitors, file, ToRect

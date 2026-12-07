@@ -1,0 +1,355 @@
+#Requires AutoHotkey v2.0
+#SingleInstance Off
+; script-keys-test.ahk -- script-keys.ahk, the scripts in scripts\ and their binder (lib\script-keyboard.ahk) in
+; process, no window, no key pressed. Loads what main.ahk loads, in main.ahk's order, so every clash with
+; hotkeys.ahk and keyboard-keys.ahk shows. The files are also read as text with the exact grammar Keymap Studio
+; and the AHK forge use (scripts\README.md), never with the binder's code.
+;
+;   test/vm.sh run script-keys-test.ahk              all parts
+;   test/vm.sh run script-keys-test.ahk format,bind
+;
+;   format  script-keys.ahk read as text: comments and #Include lines, one opener, only rows, the closer, one
+;           ScriptKeysBind call; every include has exactly one row and every row one include; no chord twice;
+;           Update on ^+F24; every scripts\<Name>.ahk is included and has the four header lines and the body
+;           rules of a script
+;   table   the loaded ScriptKeys is the table read as text; at load every row was bound (none skipped), is a
+;           live hotkey, is in Shortcut.Keyboard with its function, and no chord is one of hotkeys.ahk's or
+;           keyboard-keys.ahk's
+;   bind    ScriptKeysBind on made-up tables: each bad row (not [key, function], not a Script_ function, no
+;           modifiers of its own, an unknown key, a chord twice, a chord of hotkeys.ahk or keyboard-keys.ahk) is
+;           skipped and named while the good rows are bound; _ScriptRun's run log (AHK_SCRIPT_LOG)
+#Include lib\script-test.ahk
+#Include ..\lib\snap.ahk
+#Include ..\lib\snap-picker.ahk
+#Include ..\lib\snap-split.ahk
+#Include ..\lib\snap-save.ahk
+#Include ..\lib\snap-keyboard.ahk
+#Include ..\lib\shortcut-editor.ahk
+#Include ..\lib\script-keyboard.ahk
+#Include ..\lib\update.ahk
+#Include ..\hotkeys.ahk
+#Include ..\keyboard-keys.ahk
+#Include ..\script-keys.ahk
+
+LOADED := {skipped: ScriptKeyboard.Skipped.Clone(), bound: ScriptKeyboard.Bound.Clone(), message: ScriptKeyboard.Message}
+ROOT := A_ScriptDir "\.."
+
+; the grammar (scripts\README.md; design section 1.2 and 1.3), on lines without their "`r"
+NAME_RE := "[A-Z][A-Za-z0-9]{2,39}"
+INCLUDE_RE := "^#Include %A_LineFile%\\\.\.\\scripts\\(" NAME_RE ")\.ahk$"
+OPENER_RE := "^ScriptKeys := \[$"
+ROW_RE := '^    \["(\^?!?\+?#?)(F1[3-9]|F2[0-4])", Script_(' NAME_RE ')\],$'
+CLOSER_RE := "^\]$"
+BIND_RE := "^ScriptKeysBind\(ScriptKeys\)$"
+HEADER_RE := ["^; @label (\S.{0,39})$", "^; @description (\S.{0,199})$", "^; @request (.{0,2000})$", "^; @test (full|none: \S.{0,199})$"]
+FORBIDDEN_RE := "\b(ExitApp|Reload|Hotkey|Hotstring|Persistent)\s*\("
+MAX_SCRIPT_BYTES := 40000
+
+ScriptTestBegin("script-keys")
+parts := []
+for a in A_Args
+    for p in StrSplit(a, ",")
+        parts.Push(p)
+if !parts.Length || parts[1] = "all"
+    parts := ["format", "table", "bind"]
+TEXT_ROWS := ""
+for part in parts {
+    try {
+        switch part {
+            case "format": PartFormat()
+            case "table":  PartTable()
+            case "bind":   PartBind()
+            default:       Check("unknown part " part, false)
+        }
+    } catch as e
+        Check("part " part ": error", false, e.Message " " e.Extra " (line " e.Line ")")
+}
+ScriptTestEnd()
+
+Lines(path) => StrSplit(FileRead(path, "UTF-8"), "`n", "`r")
+
+HotkeyExists(name) {
+    try {
+        Hotkey(name, , "On")
+        return true
+    }
+    return false
+}
+
+; script-keys.ahk read as text: {includes: [names], rows: [{mods, key, name, line}]}; throws "line <n>: <problem>"
+ReadScriptKeys(text) {
+    lns := StrSplit(text, "`n", "`r")
+    if lns.Length && lns[lns.Length] = ""
+        lns.Pop()
+    includes := [], rows := [], state := "before", binds := 0
+    for i, ln in lns {
+        switch state {
+            case "before":
+                if RegExMatch(ln, INCLUDE_RE, &m)
+                    includes.Push({name: m[1], line: i})
+                else if RegExMatch(ln, OPENER_RE)
+                    state := "rows"
+                else if !(ln = "" || SubStr(ln, 1, 1) = ";")
+                    throw Error("line " i ": only comments, blank lines and #Include lines of scripts\<Name>.ahk may come before the table: " ln)
+            case "rows":
+                if RegExMatch(ln, CLOSER_RE)
+                    state := "after"
+                else if RegExMatch(ln, ROW_RE, &m) {
+                    if m[1] = ""
+                        throw Error("line " i ": a row needs modifiers: " ln)
+                    rows.Push({mods: m[1], key: m[2], name: m[3], line: i})
+                } else
+                    throw Error("line " i ": not a row of the table (four spaces, [`"<mods in the order ^ ! + #>F13..F24`", Script_<Name>],): " ln)
+            case "after":
+                if RegExMatch(ln, BIND_RE)
+                    binds++
+                else if RegExMatch(ln, OPENER_RE)
+                    throw Error("line " i ": a second table opener")
+                else if !(ln = "" || SubStr(ln, 1, 1) = ";")
+                    throw Error("line " i ": only comments, blank lines and ScriptKeysBind(ScriptKeys) may come after the table: " ln)
+        }
+    }
+    if state = "before"
+        throw Error("no table opener (ScriptKeys := [)")
+    if state = "rows"
+        throw Error("no table closer (] alone on its line)")
+    if binds != 1
+        throw Error(binds " ScriptKeysBind(ScriptKeys) lines after the table; exactly one is needed")
+    seenInc := Map(), seenRow := Map(), seenChord := Map()
+    seenInc.CaseSense := "Off", seenRow.CaseSense := "Off"
+    for inc in includes {
+        if seenInc.Has(inc.name)
+            throw Error("line " inc.line ": scripts\" inc.name ".ahk is included twice")
+        seenInc[inc.name] := inc.line
+    }
+    for r in rows {
+        if seenRow.Has(r.name)
+            throw Error("line " r.line ": Script_" r.name " has a second row")
+        seenRow[r.name] := r.line
+        if seenChord.Has(r.mods r.key)
+            throw Error("line " r.line ": " r.mods r.key " is also line " seenChord[r.mods r.key])
+        seenChord[r.mods r.key] := r.line
+        if !seenInc.Has(r.name)
+            throw Error("line " r.line ": Script_" r.name " has a row but no #Include line")
+    }
+    for inc in includes
+        if !seenRow.Has(inc.name)
+            throw Error("line " inc.line ": scripts\" inc.name ".ahk is included but has no row")
+    return {includes: includes, rows: rows}
+}
+
+; a script file's problem by the rules of design section 1.3 (header and body), or ""
+ScriptProblem(name, text) {
+    if StrLen(text) > MAX_SCRIPT_BYTES
+        return "more than " MAX_SCRIPT_BYTES " bytes"
+    lns := StrSplit(text, "`n", "`r")
+    if lns.Length < 6
+        return "too short for the four header lines, a blank line and the function"
+    for i, re in HEADER_RE
+        if !RegExMatch(lns[i], re)
+            return "line " i ": not the header line " SubStr(re, 2, InStr(re, "(") - 3) "...: " lns[i]
+    if Trim(lns[5]) != ""
+        return "line 5 must be blank"
+    first := 0, last := 0
+    for i, ln in lns {
+        if i <= 5
+            continue
+        if !first && Trim(ln) != "" && !RegExMatch(ln, "^\s*;")
+            first := i
+        if Trim(ln) != ""
+            last := i
+    }
+    if !first || lns[first] != "Script_" name "(*) {"
+        return "the first line that is not a comment must be Script_" name "(*) {"
+    if lns[last] != "}"
+        return "the last line that is not blank must be }"
+    for i, ln in lns {
+        if RegExMatch(ln, "^\s*#")
+            return "line " i ": no directives (#...) in a script"
+        if RegExMatch(ln, FORBIDDEN_RE)
+            return "line " i ": a script never calls ExitApp, Reload, Hotkey, Hotstring or Persistent"
+        if i > first && i < last && ln != "" && !RegExMatch(ln, "^[\s;]")
+            return "line " i ": every line inside the function starts with whitespace (one top-level function only)"
+    }
+    return ""
+}
+
+PartFormat() {
+    global TEXT_ROWS
+    text := FileRead(ROOT "\script-keys.ahk", "UTF-8")
+    Check("format: script-keys.ahk ends with a newline", SubStr(text, -1) = "`n")
+    try
+        t := ReadScriptKeys(text)
+    catch as e {
+        Check("format: script-keys.ahk follows the grammar", false, e.Message)
+        return
+    }
+    TEXT_ROWS := t.rows
+    Check("format: script-keys.ahk follows the grammar (includes, opener, rows, closer, one bind call; includes and rows one to one; no chord twice)"
+        , true, t.rows.Length " rows")
+    upd := false
+    for r in t.rows
+        if r.name == "Update"
+            upd := r.mods r.key == "^+F24"
+    Check("format: Update is on ^+F24", upd)
+    ; every script file of scripts\ is included, has its header and body rules
+    files := Map(), files.CaseSense := "Off"
+    loop files ROOT "\scripts\*.ahk"
+        files[SubStr(A_LoopFileName, 1, -4)] := A_LoopFileFullPath
+    bad := ""
+    for inc in t.includes {
+        if !files.Has(inc.name) {
+            bad .= "scripts\" inc.name ".ahk is missing; "
+            continue
+        }
+        SplitPath(files[inc.name], &fname)
+        if fname !== inc.name ".ahk"
+            bad .= "scripts\" fname " is included as " inc.name ".ahk (the capitals differ); "
+        p := ScriptProblem(inc.name, FileRead(files[inc.name], "UTF-8"))
+        if p != ""
+            bad .= "scripts\" inc.name ".ahk " p "; "
+    }
+    Check("format: every included script has its four header lines and keeps the body rules", bad = "", bad)
+    orphans := ""
+    for name in files {
+        found := false
+        for inc in t.includes
+            found := found || inc.name = name
+        if !found
+            orphans .= "scripts\" name ".ahk "
+    }
+    Check("format: every scripts\*.ahk is included (no script without a key)", orphans = "", orphans)
+    ; the grammar refuses the mistakes it is there for
+    base := StrSplit(RTrim(text, "`r`n"), "`n", "`r")
+    Mutate(fn) {
+        l := base.Clone()
+        fn(l)
+        s := ""
+        for x in l
+            s .= x "`n"
+        try {
+            ReadScriptKeys(s)
+            return ""
+        } catch as e
+            return e.Message
+    }
+    at := 0
+    for i, ln in base
+        if ln == "]"
+            at := i
+    errs := [Mutate((l) => l.InsertAt(at, '    ["#^F20", Script_Update],'))         ; modifiers not in ^ ! + # order
+        , Mutate((l) => l.InsertAt(at, '  ["^#F20", Script_Update],'))                 ; two-space indent
+        , Mutate((l) => l.InsertAt(at, '    ["^#F12", Script_Update],'))               ; not F13-F24
+        , Mutate((l) => l.InsertAt(at, '    ["F20", Script_Update],'))                 ; no modifiers
+        , Mutate((l) => l.InsertAt(at, '    ["^#F20", Script_Nothing],'))              ; a row without include
+        , Mutate((l) => l.InsertAt(at, '    ["^+F24", Script_Update],'))               ; the same chord twice
+        , Mutate((l) => l[at] := "    ]")                                               ; indented closer
+        , Mutate((l) => l.Push("ScriptKeysBind(ScriptKeys)"))]                          ; two bind calls
+    miss := ""
+    for i, e in errs
+        if e = ""
+            miss .= i " "
+    Check("format: the grammar refuses a wrong modifier order, a wrong indent, F12, no modifiers, a row without an include, a chord twice, an indented closer, two bind calls"
+        , miss = "", miss != "" ? "accepted: case " miss : "")
+}
+
+PartTable() {
+    rows := TEXT_ROWS
+    if !IsObject(rows) {
+        try
+            rows := ReadScriptKeys(FileRead(ROOT "\script-keys.ahk", "UTF-8")).rows
+        catch as e {
+            Check("table: script-keys.ahk can be read as text", false, e.Message)
+            return
+        }
+    }
+    same := ScriptKeys.Length = rows.Length
+    if same
+        for i, r in rows
+            same := same && ScriptKeys[i][1] == r.mods r.key && ScriptKeys[i][2] is Func && ScriptKeys[i][2].Name == "Script_" r.name
+    Check("table: the loaded ScriptKeys is the table read as text", same, ScriptKeys.Length " loaded, " rows.Length " read")
+    sk := ""
+    for s in LOADED.skipped
+        sk .= s.key " (" s.reason ") "
+    Check("table: at load no row was skipped", LOADED.skipped.Length = 0 && LOADED.message = "", sk)
+    miss := ""
+    for r in ScriptKeys {
+        id := Shortcut.Id(r[1])
+        if !Shortcut.Keyboard.Has(id) || Shortcut.Keyboard[id].action != r[2].Name || !HotkeyExists(r[1])
+            miss .= r[1] " "
+    }
+    Check("table: every row is bound: a live hotkey, in Shortcut.Keyboard with its function", miss = "" && LOADED.bound.Length = ScriptKeys.Length, miss)
+    clash := ""
+    for r in ScriptKeys {
+        id := Shortcut.Id(r[1])
+        for hk in Shortcut.Bound
+            if Shortcut.Id(hk) = id
+                clash .= r[1] " = hotkeys.ahk " hk "; "
+        for k in KeyboardKeys
+            if Shortcut.Id(k[1]) = id
+                clash .= r[1] " = keyboard-keys.ahk " k[1] "; "
+    }
+    Check("table: no chord is one of hotkeys.ahk's or keyboard-keys.ahk's", clash = "", clash)
+}
+
+; ---------------------------------------------------------------- bind: ScriptKeysBind on made-up tables
+
+Script_TestOk(*) => 0
+Script_TestThrows(*) {
+    throw Error("broken on purpose")
+}
+NotAScript(*) => 0
+
+PartBind() {
+    saved := {bound: Shortcut.Bound, kb: Shortcut.Keyboard, ks: Shortcut.KeyboardSkipped, notify: ScriptKeyboard.Notify, log: ScriptKeyboard.LogFile}
+    ScriptKeyboard.Notify := false
+    try {
+        Shortcut.Bound := ["#+!F20"], Shortcut.Keyboard := Map(), Shortcut.KeyboardSkipped := Map()
+        Shortcut.RegisterKeyboard("#+F21", "SnapFull")              ; as keyboard-keys.ahk would
+        ScriptKeysBind([["#+F13", Script_TestOk]                   ; bound
+            , ["#+F14", NotAScript]                                ; not a Script_ function
+            , ["#+F15", "Script_TestOk"]                           ; a string, not a function
+            , ["F16", Script_TestOk]                               ; no modifiers of its own
+            , ["#+F99", Script_TestOk]                             ; a key AutoHotkey does not know
+            , ["+#F13", Script_TestThrows]                         ; the chord of row 1, other order
+            , ["!+#F20", Script_TestOk]                            ; a chord of hotkeys.ahk
+            , ["+#F21", Script_TestOk]                             ; a chord of keyboard-keys.ahk
+            , ["#+F17", Script_TestThrows]])                       ; bound
+        sk := ScriptKeyboard.Skipped, why := ""
+        for s in sk
+            why .= s.key ": " s.reason "; "
+        Check("bind: the seven bad rows are skipped, each with its reason", sk.Length = 7
+            && InStr(sk[1].reason, "not a Script_ function") && InStr(sk[2].reason, "not [key, function]")
+            && InStr(sk[3].reason, "own modifiers") && InStr(sk[4].reason, "own modifiers") && InStr(sk[5].reason, "also row 1")
+            && InStr(sk[6].reason, "hotkeys.ahk") && InStr(sk[7].reason, "keyboard-keys.ahk"), why)
+        Check("bind: the tooltip names the first and counts the rest"
+            , ScriptKeyboard.Message = "script-keys.ahk: skipped #+F14 (NotAScript is not a Script_ function) and 6 more", ScriptKeyboard.Message)
+        live := ""
+        for hk in ["#+F14", "#+F15", "#+F99", "!+#F20", "+#F21"]
+            if HotkeyExists(hk)
+                live .= hk " "
+        Check("bind: the good rows are live hotkeys in Shortcut.Keyboard; the skipped ones are not hotkeys"
+            , HotkeyExists("#+F13") && HotkeyExists("#+F17") && live = "" && ScriptKeyboard.Bound.Length = 2
+            && Shortcut.Keyboard[Shortcut.Id("#+F13")].action = "Script_TestOk" && Shortcut.Keyboard[Shortcut.Id("#+F17")].action = "Script_TestThrows"
+            , live != "" ? "live: " live : ScriptKeyboard.Bound.Length " bound")
+        ScriptKeysBind([["#+F18", Script_TestOk]])
+        Check("bind: a table with nothing wrong: no message", ScriptKeyboard.Skipped.Length = 0 && ScriptKeyboard.Message = "")
+        ; the run log
+        log := A_Temp "\script-keys-test-" ProcessExist() ".jsonl"
+        try FileDelete(log)
+        ScriptKeyboard.LogFile := log
+        _ScriptRun(Script_TestOk)
+        _ScriptRun(Script_TestThrows)
+        got := ""
+        try got := FileRead(log, "UTF-8")
+        try FileDelete(log)
+        lns := StrSplit(RTrim(got, "`n"), "`n")
+        Check("bind: _ScriptRun writes one run-log line per run: ok 1, or ok 0 with the error"
+            , lns.Length = 2 && RegExMatch(lns[1], '^\{"script":"TestOk","at":"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}","ok":1\}$')
+            && RegExMatch(lns[2], '^\{"script":"TestThrows","at":"[^"]+","ok":0,"error":"broken on purpose"\}$'), got)
+    } finally {
+        Shortcut.Bound := saved.bound, Shortcut.Keyboard := saved.kb, Shortcut.KeyboardSkipped := saved.ks
+        ScriptKeyboard.Notify := saved.notify, ScriptKeyboard.LogFile := saved.log
+        try TrayTip()
+    }
+}
