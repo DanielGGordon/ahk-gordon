@@ -6,7 +6,7 @@
 ; and the AHK forge use (scripts\README.md), never with the binder's code.
 ;
 ;   test/vm.sh run script-keys-test.ahk              all parts
-;   test/vm.sh run script-keys-test.ahk format,bind
+;   test/vm.sh run script-keys-test.ahk format,bind,body
 ;
 ;   format  script-keys.ahk read as text: comments and #Include lines, one opener, only rows, the closer, one
 ;           ScriptKeysBind call; every include has exactly one row and every row one include; no chord twice;
@@ -18,6 +18,8 @@
 ;   bind    ScriptKeysBind on made-up tables: each bad row (not [key, function], not a Script_ function, no
 ;           modifiers of its own, an unknown key, a chord twice, a chord of hotkeys.ahk or keyboard-keys.ahk) is
 ;           skipped and named while the good rows are bound; _ScriptRun's run log (AHK_SCRIPT_LOG)
+;   body    the body rules, version 2 (BodyProblem), on the 25 vectors of the rules text with their verdicts,
+;           and the real scripts\Update.ahk and scripts\PauseChrome.ahk
 #Include lib\script-test.ahk
 #Include ..\lib\snap.ahk
 #Include ..\lib\snap-picker.ahk
@@ -42,7 +44,7 @@ ROW_RE := '^    \["(\^?!?\+?#?)(F1[3-9]|F2[0-4])", Script_(' NAME_RE ')\],$'
 CLOSER_RE := "^\]$"
 BIND_RE := "^ScriptKeysBind\(ScriptKeys\)$"
 HEADER_RE := ["^; @label (\S.{0,39})$", "^; @description (\S.{0,199})$", "^; @request (.{0,2000})$", "^; @test (full|none: \S.{0,199})$"]
-FORBIDDEN_RE := "\b(ExitApp|Reload|Hotkey|Hotstring|Persistent)\s*\("
+FORBIDDEN_RE := "i)(?<![\w.])(ExitApp|Reload|Hotkey|Hotstring|Persistent)(?!\w)"   ; body rules version 2, rule 8
 MAX_SCRIPT_BYTES := 40000
 
 ScriptTestBegin("script-keys")
@@ -51,7 +53,7 @@ for a in A_Args
     for p in StrSplit(a, ",")
         parts.Push(p)
 if !parts.Length || parts[1] = "all"
-    parts := ["format", "table", "bind"]
+    parts := ["format", "table", "bind", "body"]
 TEXT_ROWS := ""
 for part in parts {
     try {
@@ -59,6 +61,7 @@ for part in parts {
             case "format": PartFormat()
             case "table":  PartTable()
             case "bind":   PartBind()
+            case "body":   PartBody()
             default:       Check("unknown part " part, false)
         }
     } catch as e
@@ -150,28 +153,81 @@ ScriptProblem(name, text) {
             return "line " i ": not the header line " SubStr(re, 2, InStr(re, "(") - 3) "...: " lns[i]
     if Trim(lns[5]) != ""
         return "line 5 must be blank"
-    first := 0, last := 0
-    for i, ln in lns {
-        if i <= 5
+    return BodyProblem(name, lns)
+}
+
+; The body rules, version 2 (ticket 265): lines 6 to the end of a script, scanned line by line with one number,
+; depth. Returns "line <n>: <violation>" for the first violation, or "". lns = the file's lines without "`r".
+BodyProblem(name, lns) {
+    last := 0
+    loop lns.Length - 5
+        if LTrim(lns[5 + A_Index], " `t") != ""
+            last := 5 + A_Index
+    opened := false, depth := 0
+    loop lns.Length - 5 {
+        i := 5 + A_Index, ln := lns[i], t := LTrim(ln, " `t")
+        if t = ""
             continue
-        if !first && Trim(ln) != "" && !RegExMatch(ln, "^\s*;")
-            first := i
-        if Trim(ln) != ""
-            last := i
+        if SubStr(t, 1, 1) = ";"
+            continue
+        if SubStr(t, 1, 2) = "/*"
+            return "line " i ": block comments are not allowed; use `; comments"
+        if SubStr(t, 1, 1) = "#"
+            return "line " i ": directives are not allowed"
+        if SubStr(t, 1, 1) = "(" && !InStr(ln, ")")
+            return "line " i ": continuation sections are not allowed"
+        if !opened {
+            if ln != "Script_" name "(*) {"
+                return "line " i ": the first line that is not blank or a comment must be exactly Script_" name "(*) {"
+            opened := true
+        } else if i != last && !InStr(" `t;", SubStr(ln, 1, 1))
+            return "line " i ": every line inside the function starts with a space, a tab or `; (one top-level function only)"
+        else if i = last && ln != "}"
+            return "line " i ": the last line that is not blank must be exactly }"
+        low := 1 << 30                  ; the lowest depth right after a } on this line
+        code := ScanLine(ln, &depth, &low)
+        if i != last && low < 1 && opened && i > 5
+            return "line " i ": the function closes before the end of the file"
+        if RegExMatch(code, FORBIDDEN_RE, &m)
+            return "line " i ": " m[1] " is not allowed in a script"
     }
-    if !first || lns[first] != "Script_" name "(*) {"
-        return "the first line that is not a comment must be Script_" name "(*) {"
+    if !opened
+        return "no function Script_" name "(*) {"
     if lns[last] != "}"
-        return "the last line that is not blank must be }"
-    for i, ln in lns {
-        if RegExMatch(ln, "^\s*#")
-            return "line " i ": no directives (#...) in a script"
-        if RegExMatch(ln, FORBIDDEN_RE)
-            return "line " i ": a script never calls ExitApp, Reload, Hotkey, Hotstring or Persistent"
-        if i > first && i < last && ln != "" && !RegExMatch(ln, "^[\s;]")
-            return "line " i ": every line inside the function starts with whitespace (one top-level function only)"
-    }
+        return "line " last ": the last line that is not blank must be exactly }"
+    if depth != 0
+        return "braces do not balance"
     return ""
+}
+
+; One line of a body: depth changes by { and } outside strings and comments (low = the lowest depth reached
+; right after a }); returns the code text, each string replaced by one space.
+ScanLine(ln, &depth, &low) {
+    code := "", q := "", n := StrLen(ln), k := 1
+    while k <= n {
+        c := SubStr(ln, k, 1), k++
+        if q != "" {
+            if c = "``"
+                k++
+            else if c = q
+                q := ""
+            continue
+        }
+        if c = '"' || c = "'" {
+            q := c, code .= " "
+            continue
+        }
+        if c = ";" && (k = 2 || InStr(" `t", SubStr(ln, k - 2, 1)))
+            break
+        code .= c
+        if c = "{"
+            depth++
+        else if c = "}" {
+            depth--
+            low := Min(low, depth)
+        }
+    }
+    return code
 }
 
 PartFormat() {
@@ -351,5 +407,59 @@ PartBind() {
         Shortcut.Bound := saved.bound, Shortcut.Keyboard := saved.kb, Shortcut.KeyboardSkipped := saved.ks
         ScriptKeyboard.Notify := saved.notify, ScriptKeyboard.LogFile := saved.log
         try TrayTip()
+    }
+}
+
+; ---------------------------------------------------------------- body: the body rules, version 2
+
+; a script named Vec: the four header lines, a blank line, the opener, the given lines, the closer
+VecText(lines*) {
+    s := "; @label Vec`n; @description A vector.`n; @request x`n; @test none: vector`n`nScript_Vec(*) {`n"
+    for l in lines
+        s .= l "`n"
+    return s "}`n"
+}
+
+PartBody() {
+    ; name, body lines (opener and final } are added), verdict "ok" or the text the refusal must contain
+    vecs := [
+        ["plain", ['    MsgBox "hi"'], "ok"],
+        ["send-braces", ['    Send "{Enter}"', "    Send '{F5}'"], "ok"],
+        ["brace-in-string", ['    MsgBox "}"'], "ok"],
+        ["backtick-quote", ['    MsgBox "a``"}"'], "ok"],
+        ["brace-in-comment", ["    x := 1 `; }"], "ok"],
+        ["word-in-comment", ["    `; this is not a hotkey, and it does not Reload"], "ok"],
+        ["word-in-string", ['    MsgBox "Reload the page"'], "ok"],
+        ["method-reload", ["    browser.Reload()"], "ok"],
+        ["longer-word", ["    ReloadConfig() {", "    }", "    ReloadConfig()"], "ok"],
+        ["nested-fn", ["    Helper(x) {", "        return x * 2", "    }", "    MsgBox Helper(2)"], "ok"],
+        ["object-literal", ["    o := {a: 1, b: {c: 2}}"], "ok"],
+        ["early-close", ['    MsgBox "a"', "    }", '    MsgBox "runs at start"', "    if true {"], "closes before the end"],
+        ["early-close-same-line", ['    } MsgBox("x") {'], "closes before the end"],
+        ["bare-exitapp", ["    ExitApp"], "ExitApp is not allowed"],
+        ["lower-exitapp-call", ["    exitapp()"], "exitapp is not allowed"],
+        ["bare-reload", ["    Reload"], "Reload is not allowed"],
+        ["hotkey-command", ['    Hotkey "^j", (*) => 0'], "Hotkey is not allowed"],
+        ["upper-hotstring", ['    HOTSTRING(":*:btw", "by the way")'], "HOTSTRING is not allowed"],
+        ["persistent", ["    Persistent"], "Persistent is not allowed"],
+        ["block-comment", ["    /* x", "    */"], "block comments"],
+        ["continuation", ['    x := "', "    (", "    text", '    )"'], "continuation sections"],
+        ["directive", ["    #Include x.ahk"], "directives"],
+        ["unbalanced-open", ["    if true {"], "braces do not balance"]]
+    for v in vecs {
+        p := ScriptProblem("Vec", VecText(v[2]*))
+        ok := v[3] = "ok" ? p = "" : (p != "" && InStr(p, v[3]))
+        Check("body: vector " v[1] ": " (v[3] = "ok" ? "ok" : "refused (" v[3] ")"), ok, p)
+    }
+    ; trailing-code: the function's } and then more code (rule B or C, either message)
+    p := ScriptProblem("Vec", StrReplace(VecText(), "}`n", "}`nMsgBox `"after`"`n"))
+    Check("body: vector trailing-code: refused (B or C)", p != "", p)
+    ; top-level-before: code before the opener (rule A)
+    p := ScriptProblem("Vec", StrReplace(VecText('    MsgBox "hi"'), "`nScript_Vec", "`nx := 1`nScript_Vec"))
+    Check("body: vector top-level-before: refused (A)", p != "" && InStr(p, "must be exactly Script_Vec"), p)
+    ; the real scripts stay ok
+    for n in ["Update", "PauseChrome"] {
+        p := ScriptProblem(n, FileRead(ROOT "\scripts\" n ".ahk", "UTF-8"))
+        Check("body: scripts\" n ".ahk is ok", p = "", p)
     }
 }

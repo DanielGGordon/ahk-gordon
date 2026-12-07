@@ -60,13 +60,23 @@ Script_TypeDate(*) {
 - Every line in between starts with whitespace or `;`. So there is exactly **one top-level function**: put
   helpers inside it as nested functions, keep state in `static` variables, and define no globals, classes,
   hotkeys or hotstrings.
-- No line starts with `#` (no directives: no `#Include`, `#Requires`, `#SingleInstance`, `#HotIf` ...), and no
-  line calls `ExitApp(`, `Reload(`, `Hotkey(`, `Hotstring(` or `Persistent(` (comments included: the check is
-  on the text).
-  The check only catches the parenthesised form, so go further: never write the words `ExitApp`, `Reload`,
-  `Hotkey`, `Hotstring` or `Persistent` anywhere in a script, in any case and with or without parentheses
-  (`ExitApp` on its own line would still close `main.ahk` and every snap key with it). Keep the body inside
-  the one function: no indented line may close it early and start code after it.
+- **Nothing may run outside the function.** The check reads the body line by line and counts `{` and `}`
+  that are real code (not inside a string, not in a `;` comment). Depth 1 starts at the opener's `{`; a `}`
+  that would take it below 1 before the final `}` is refused, even in the middle of a line (`} MsgBox("x") {`),
+  and the braces must balance at the end. So no code may follow the function's closing `}`, and an indented
+  `}` may not close it early and leave code after it.
+- **Refused anywhere in the body:**
+  - a line that starts with `#` (no directives: no `#Include`, `#Requires`, `#SingleInstance`, `#HotIf` ...);
+  - a line that starts with `/*` (block comments: use `;` comments instead);
+  - a line that starts with `(` and has no `)` on it (a continuation section);
+  - the words `ExitApp`, `Reload`, `Hotkey`, `Hotstring` and `Persistent` written as code, in any letter case
+    (`exitapp`, `HOTSTRING`), as a command (`Reload`, `Hotkey "^j", f`) or as a call (`ExitApp()`). Any of them
+    would close or restart `main.ahk` and every snap key with it, or take over Dan's keys.
+- **Fine:** those five words inside a string (`MsgBox "Reload the page"`) or a `;` comment; a method call
+  such as `browser.Reload()` (a word right after a `.` is a method) and longer names such as `ReloadConfig()`;
+  braces inside strings (`Send "{Enter}"`, `Send '{F5}'`, `MsgBox "}"`, a string with an escaped quote
+  `"a``"}"`); object literals (`o := {a: 1, b: {c: 2}}`) and nested functions inside the one function.
+  A `;` starts a comment only at the start of a line or after a space or tab. Strings do not span lines.
 - At most 40 000 bytes. WinRT or COM helpers are fine, nested inside the function. Files are UTF-8, LF.
 
 **How it runs.** Every script runs inside `main.ahk`, the one AutoHotkey process that also does Dan's window
