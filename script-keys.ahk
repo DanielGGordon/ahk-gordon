@@ -2,7 +2,9 @@
 ; Keymap Studio and its AHK forge read this file as text: keep the format exactly (one #Include line and
 ; one table row per script, four-space row indent, rows appended before the closing bracket).
 #Include %A_LineFile%\..\scripts\Update.ahk
+#Include %A_LineFile%\..\scripts\SayHello.ahk
 ScriptKeys := [
     ["^+F24", Script_Update],
+    ["^+#F13", Script_SayHello],
 ]
 ScriptKeysBind(ScriptKeys)
