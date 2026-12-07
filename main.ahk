@@ -12,11 +12,16 @@ if UseUiAccess && !InStr(A_AhkPath, "_UIA") && !A_Args.Length {
     }
 }
 
+; update.ahk first: its top-level code arms the restart guard of an update (rolls the update back if a later line
+; of this start throws), so no other line may run before it.
+#Include lib\update.ahk
 #Include lib\snap.ahk
 #Include lib\snap-picker.ahk
 #Include lib\snap-split.ahk
 #Include lib\snap-save.ahk
 #Include lib\snap-keyboard.ahk
 #Include lib\shortcut-editor.ahk
+#Include lib\script-keyboard.ahk
 #Include hotkeys.ahk
 #Include keyboard-keys.ahk
+#Include script-keys.ahk
