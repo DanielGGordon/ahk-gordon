@@ -693,13 +693,24 @@ class ShortcutEditor {
             else if !InStr(mods, "#") && (InStr(mods, "^") ? !InStr(mods, "!") : InStr(mods, "!"))
                 list.Push({id: "F8", kind: "warn", text: "Programs use Ctrl and Alt shortcuts themselves. " X " would no longer reach them."})
             if Shortcut.Keyboard.Has(id)
-                list.Push({id: "F9", kind: "warn", text: X " is a keyboard key in keyboard-keys.ahk (" Shortcut.ActionText(Shortcut.Keyboard[id].action)
-                    . "). hotkeys.ahk would take it and that keyboard key would stop working."})
+                list.Push({id: "F9", kind: "warn", text: X " is " this._KeyFrom(Shortcut.Keyboard[id].action, &k)
+                    . "). hotkeys.ahk would take it and that " k " would stop working."})
             else if Shortcut.KeyboardSkipped.Has(id)            ; hotkeys.ahk took it at start: that row was skipped
-                list.Push({id: "F9", kind: "warn", text: X " is a keyboard key in keyboard-keys.ahk (" Shortcut.ActionText(Shortcut.KeyboardSkipped[id].action)
-                    . "). hotkeys.ahk has taken it, so that keyboard key does nothing."})
+                list.Push({id: "F9", kind: "warn", text: X " is " this._KeyFrom(Shortcut.KeyboardSkipped[id].action, &k)
+                    . "). hotkeys.ahk has taken it, so that " k " does nothing."})
         }
         return res
+    }
+
+    ; "a keyboard key in keyboard-keys.ahk (Top Left Quarter" or "a script key in script-keys.ahk (Update" for a row
+    ; Shortcut.RegisterKeyboard took: script-keys.ahk's actions are Script_<Name>; kind = "keyboard key" / "script key"
+    static _KeyFrom(action, &kind) {
+        if SubStr(action, 1, 7) = "Script_" {
+            kind := "script key"
+            return "a script key in script-keys.ahk (" SubStr(action, 8)
+        }
+        kind := "keyboard key"
+        return "a keyboard key in keyboard-keys.ahk (" Shortcut.ActionText(action)
     }
 
     ; ---------------------------------------------------------------- Apply (section 8)

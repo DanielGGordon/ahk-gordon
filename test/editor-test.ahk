@@ -288,6 +288,29 @@ PartFindings() {
             , {text: t})
     } finally
         Shortcut.Bound := savedBound, Shortcut.Keyboard := savedKb, Shortcut.KeyboardSkipped := savedSkip, Snap.Notify := savedNotify
+    ; F9 for a script key (script-keys.ahk registers Script_<Name> rows the same way): names script-keys.ahk and the
+    ; script, not keyboard-keys.ahk and "Script_ Update"
+    savedKb := Shortcut.Keyboard, savedSkip := Shortcut.KeyboardSkipped
+    try {
+        Shortcut.Keyboard := Map(), Shortcut.KeyboardSkipped := Map()
+        Shortcut.RegisterKeyboard("^!+F20", "Script_Update")
+        r.key := "^!+F20"
+        t := ""
+        for x in ShortcutEditor.Findings(m)[ri]
+            if x.id = "F9"
+                t := x.text
+        Shortcut.Keyboard := Map(), Shortcut.KeyboardSkipped := Map(Shortcut.Id("^!+F20"), {action: "Script_Update"})
+        t2 := ""
+        for x in ShortcutEditor.Findings(m)[ri]
+            if x.id = "F9"
+                t2 := x.text
+        r.key := "Left"
+        Check("findings: F9's text for a script key names script-keys.ahk and the script (bound, and skipped at start)"
+            , t == "Ctrl+Alt+Shift+F20 is a script key in script-keys.ahk (Update). hotkeys.ahk would take it and that script key would stop working."
+            && t2 == "Ctrl+Alt+Shift+F20 is a script key in script-keys.ahk (Update). hotkeys.ahk has taken it, so that script key does nothing."
+            , {bound: t, skipped: t2})
+    } finally
+        Shortcut.Keyboard := savedKb, Shortcut.KeyboardSkipped := savedSkip
     ; the shared modifier set to Win: the plain rows whose key Windows owns
     Row(m, "modifier").key := "#"
     n := 0, want := 0
