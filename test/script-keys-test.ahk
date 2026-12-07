@@ -140,7 +140,7 @@ ReadScriptKeys(text) {
 
 ; a script file's problem by the rules of design section 1.3 (header and body), or ""
 ScriptProblem(name, text) {
-    if StrLen(text) > MAX_SCRIPT_BYTES
+    if StrPut(text, "UTF-8") - 1 > MAX_SCRIPT_BYTES
         return "more than " MAX_SCRIPT_BYTES " bytes"
     lns := StrSplit(text, "`n", "`r")
     if lns.Length < 6

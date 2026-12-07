@@ -3,7 +3,8 @@
 ; with it. Nothing runs until Dan asks: the key Ctrl+Shift+F24 (scripts\Update.ahk, a row of script-keys.ahk)
 ; or the tray item "Update from GitHub". Both call AhkUpdate().
 ;
-;   #Include lib\update.ahk                 ; in main.ahk, after lib\shortcut-editor.ahk
+;   #Include lib\update.ahk                 ; in main.ahk: the FIRST include, right after the UseUiAccess block
+;                                           ; (its top-level code arms the restart guard; whatever starts before it is unguarded)
 ;
 ; Steps: git fetch origin main (60 s), fast-forward only (local edits to files the update does not touch stay;
 ; an edit the update would overwrite, or commits of the clone's own, refuse it and change nothing), then
@@ -34,7 +35,7 @@ class AhkUpdater {
     static LogFile := ""
 
     static _gitExe := "", _old := "", _new := "", _reloadT := 0, _aliveTimer := 0
-    static _armed := false, _info := ""
+    static _armed := false, _info := "", _merged := "", _mergedNew := ""
 
     static Marker => A_ScriptDir "\update.last"
 
@@ -97,7 +98,7 @@ class AhkUpdater {
 
     ; An error while the new version starts: put the old commit back and start once more.
     static _StartError(e, mode) {
-        if !this._armed
+        if !this._armed || ScriptKeyboard.Calls          ; an error after the auto-execute section is not the start's
             return 0
         msg := e is Error ? e.Message (e.Extra != "" ? ": " e.Extra : "") : String(e)
         return this._StartFailed(msg)
@@ -138,11 +139,18 @@ class AhkUpdater {
         if this.Running
             return
         this.Running := true
-        reloading := false
+        reloading := false, this._merged := ""
         try
             reloading := this._Update()
-        catch as e
-            this._Fail("", "", "internal error: " e.Message, "The update stopped with an error (" e.Message "), so nothing changed.")
+        catch as e {
+            if this._merged != "" {                          ; the fast-forward ran: never leave the unvalidated tree
+                try FileDelete(this.Marker)
+                if this._aliveTimer
+                    SetTimer(this._aliveTimer, 0)
+                this._Undo(this._merged, this._mergedNew, "internal error: " e.Message)
+            } else
+                this._Fail("", "", "internal error: " e.Message, "The update stopped with an error (" e.Message "), so nothing changed.")
+        }
         if !reloading
             this.Running := false
         ToolTip(, , , 15)
@@ -197,7 +205,8 @@ class AhkUpdater {
             return this._Fail(old, new, "merge failed: " this._FirstLine(m.out, m.code)
                 , "The update could not be applied, so nothing changed.`n`n" this._FirstLine(m.out, m.code))
         }
-        v := this._Validate()
+        this._merged := old, this._mergedNew := new            ; from here an error undoes the merge (Start)
+        v := EnvGet("AHK_UPDATE_VALIDATE") = "0" ? {code: 0, line: ""} : this._Validate()   ; =0: tests only (the alive-timer path)
         if v.code != 0
             return this._Undo(old, new, v.code = -2 ? "the check took more than " this.ValidateMs // 1000 " s" : v.line)
         subjects := StrSplit(this._Git("log -n 5 --format=%s " old ".." new).out, "`n", "`r")

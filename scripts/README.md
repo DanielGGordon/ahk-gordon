@@ -51,6 +51,8 @@ Script_TypeDate(*) {
 | `; @request <text>` | `^; @request (.{0,2000})$` | Dan's request; the forge rewrites this line itself, so write anything |
 | `; @test full` or `; @test none: <reason>` | `^; @test (full\|none: \S.{0,199})$` | `full`: a behavioural test exists (and must pass); `none: <reason>`: the behaviour cannot be observed on the VM, the reason in plain words for Dan |
 
+(In the last row the `\|` is markdown's escape for the table: the regex is `^; @test (full|none: \S.{0,199})$`, an alternation, no backslash.)
+
 **The body:**
 
 - Line 5 is blank. The first line after it that is not a `;` comment is exactly `Script_<Name>(*) {`, and the

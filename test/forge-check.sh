@@ -18,8 +18,11 @@
 #   all (default) runs 1-5, stopping at the first failure; validate runs 1-2; load runs 1-4; behaviour runs 1
 #   and 5 (the forge's "forge-vm test").
 #
-# The whole ladder holds the desktop lock once (winvm lock --wait 600; re-entrant when the caller already
-# holds it). The VM must be up: this script never starts or stops it.
+# The whole ladder holds the desktop lock once (winvm lock --wait ${FORGE_CHECK_WAIT:-600}; re-entrant when the
+# caller already holds it). The VM must be up: this script never starts or stops it.
+# Environment (a caller with a time limit lowers both; the forge's forge-vm subcommands have 540 s in all):
+#   FORGE_CHECK_WAIT=600      seconds to wait for the desktop lock before answering busy (exit 75)
+#   BEHAVIOUR_TIMEOUT=300     seconds the behaviour test (step 5) may run
 # Output: the tests' JSON lines and this script's own {"check","pass","detail"} lines, then exactly one last line
 #   {"summary":"forge-check","name":"<Name>","pass":1,"failed":null}
 #   {"summary":"forge-check","name":"<Name>","pass":0,"failed":"validate|table|load|behaviour|busy"}
@@ -47,10 +50,17 @@ case $MODE in all|validate|load|behaviour) ;; *) echo "usage: bash test/forge-ch
 
 # ---------------------------------------------------------------- the lock (once, for every step)
 if [ -z "${FORGE_CHECK_LOCKED:-}" ]; then
-  FORGE_CHECK_LOCKED=1 winvm lock --wait "${FORGE_CHECK_WAIT:-600}" -- bash "${BASH_SOURCE[0]}" "$NAME" "$MODE"
-  rc=$?
+  seen=$(mktemp)
+  FORGE_CHECK_LOCKED=1 winvm lock --wait "${FORGE_CHECK_WAIT:-600}" -- bash "${BASH_SOURCE[0]}" "$NAME" "$MODE" | tee "$seen"
+  rc=${PIPESTATUS[0]}
+  last=$(tail -n1 "$seen"); rm -f "$seen"
   case $rc in
-    0|1) exit $rc ;;
+    0) exit 0 ;;
+    1) if [[ $last != '{"summary":"forge-check"'* ]]; then       # winvm lock failed on its own (its die): keep the contract
+         check "the desktop lock (winvm lock)" 0 "winvm lock exited 1 before the ladder printed its summary"
+         summary 0 validate
+       fi
+       exit 1 ;;
     75)  check "the desktop lock (winvm lock --wait ${FORGE_CHECK_WAIT:-600})" 0 "another test held the VM desktop"
          summary 0 busy; exit 75 ;;
     *)   check "the desktop lock (winvm lock)" 0 "winvm lock exit $rc (is the VM up? winvm up)"

@@ -105,7 +105,7 @@ _ScriptRun(fn) {
     try
         fn()
     catch as e {
-        err := e.Message != "" ? e.Message : Type(e)
+        err := e is Error ? (e.Message != "" ? e.Message : Type(e)) : String(e)
         try TrayTip(name " failed: " err, "AHK script", "Iconx")
     }
     if ScriptKeyboard.LogFile != "" {

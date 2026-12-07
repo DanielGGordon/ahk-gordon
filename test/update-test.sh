@@ -17,7 +17,11 @@
 #   e  a commit whose main.ahk passes /Validate but throws in its auto-execute section: the new instance puts
 #      the old commit back (git reset --keep) and restarts it; HEAD is the old commit, the old main.ahk runs
 #      and its keys still work, the message says the update was undone
+#   e2 a commit that throws at the top of lib\snap.ahk, before every include except lib\update.ahk (the first
+#      include, which arms the restart guard): undone like e
 #   f  a commit /Validate refuses: undone before any restart, HEAD unchanged, the old keys still work
+#   g  the same syntax error with the check skipped (AHK_UPDATE_VALIDATE=0, tests only): the new instance shows
+#      AutoHotkey's error box, the old instance's alive timer closes it and runs git reset --keep, keeps running
 # Holds the desktop lock for the whole run (re-entrant). The VM must be up. Output: one JSON line per check,
 # then {"summary":"update-test","checks":N,"fails":M,"pass":0|1}. Exit 0 pass, 1 fail, 75 busy.
 set -uo pipefail
@@ -93,9 +97,13 @@ if [ -z "$BASE" ]; then
   printf '; update-test: a commit that touches hotkeys.ahk\n' >>"$W/hotkeys.ahk";  commit "Touch hotkeys.ahk" t3
   printf 'throw Error("update-test: this version breaks at start on purpose")\n' >>"$W/main.ahk"; commit "Break the start" t4
   printf 'this line is not AutoHotkey ((\n' >>"$W/main.ahk"; commit "Break the syntax" t5
-  git -C "$W" push --quiet origin t1 t2 t3 t4 t5
+  git -C "$W" checkout --quiet --detach t2                   # t6: a start that throws before the other includes
+  { printf '%s\n' "$(sed -n 1p "$W/lib/snap.ahk")"; printf 'if A_ScriptName = "main.ahk"\n    throw Error("update-test: this version breaks before its includes")\n'; sed -n '2,$p' "$W/lib/snap.ahk"; } >"$W/lib/snap.ahk.new" \
+    && mv "$W/lib/snap.ahk.new" "$W/lib/snap.ahk"
+  commit "Break the start early" t6
+  git -C "$W" push --quiet origin t1 t2 t3 t4 t5 t6
   declare -A SHA
-  for t in t1 t2 t3 t4 t5; do SHA[$t]=$(git -C "$W" rev-parse "$t"); done
+  for t in t1 t2 t3 t4 t5 t6; do SHA[$t]=$(git -C "$W" rev-parse "$t"); done
 fi
 
 # ---------------------------------------------------------------- VM: the remote, the clone, the helpers
@@ -153,8 +161,8 @@ press() { winvm gui --timeout 30 "$AHK C:\\ahk-update\\press.ahk \"$1\"" >/dev/n
 look() { winvm gui --timeout 30 "$AHK C:\\ahk-update\\look.ahk ${1:-}" 2>/dev/null | tr -d '\r' | grep '^{' | tail -n1; }
 ulog() { vm 'Get-Content C:\ahk-update\out\update.jsonl -ErrorAction SilentlyContinue'; }
 slog() { vm 'Get-Content C:\ahk-update\out\scripts.jsonl -ErrorAction SilentlyContinue'; }
-start_main() {
-  winvm gui --detach "set AHK_UPDATE_LOG=C:\\ahk-update\\out\\update.jsonl&& set AHK_SCRIPT_LOG=C:\\ahk-update\\out\\scripts.jsonl&& $AHK C:\\ahk-update\\clone\\main.ahk" >/dev/null 2>&1
+start_main() { # [extra "set X=Y&& " prefix]
+  winvm gui --detach "${1:-}set AHK_UPDATE_LOG=C:\\ahk-update\\out\\update.jsonl&& set AHK_SCRIPT_LOG=C:\\ahk-update\\out\\scripts.jsonl&& $AHK C:\\ahk-update\\clone\\main.ahk" >/dev/null 2>&1
   sleep 3
 }
 ulines() { ulog | grep -c '^{'; }
@@ -261,6 +269,18 @@ out=$(vm "$GIT -C C:\\ahk-update\\clone status --porcelain --untracked-files=no"
 out=$(vm 'Test-Path C:\ahk-update\clone\update.last'); check "e: update.last is gone" $(is "$out" 'False') "$out"
 ran UpdateProbe "$P1" "e: the old hotkeys still work ($P1 runs Script_UpdateProbe)"
 
+# ---------------------------------------------------------------- e2: a version that throws before its other includes
+note "e2: a commit that throws at the top of lib/snap.ahk"
+look close >/dev/null
+set_remote "${SHA[t6]}"
+out=$(vm "$GIT -C C:\\ahk-update\\remote.git show main:lib/snap.ahk" | grep -c 'breaks before its includes'); check "e2: the broken commit throws at the top of lib\\snap.ahk" $([ "$out" = 1 ] && echo 1 || echo 0) "$out"
+l=$(update 120); check "e2: failed: the new version does not load, undone by the guard lib\\update.ahk arms first" $(is "$l" "\"update\":\"failed\",\"from\":\"${SHA[t2]}\",\"to\":\"${SHA[t6]}\",\"reason\":\"the new version does not load \\(update-test: this version breaks before its includes\\); undone\"") "$l"
+l=$(wait_look '"mains":1,.*does not load' 30); check "e2: the old version runs again and says the update was undone" $(is "$l" "\"mains\":1,.*The new version does not load \\(update-test: this version breaks before its includes\\), so the update was undone\\. Still on $(short "${SHA[t2]}")\\.") "$l"
+look close >/dev/null
+h=$(vhead); check "e2: HEAD is the old commit again" $([ "$h" = "${SHA[t2]}" ] && echo 1 || echo 0) "$h"
+out=$(vm 'Test-Path C:\ahk-update\clone\update.last'); check "e2: update.last is gone" $(is "$out" 'False') "$out"
+ran UpdateProbe "$P1" "e2: the old hotkeys still work ($P1 runs Script_UpdateProbe)"
+
 # ---------------------------------------------------------------- f: a version /Validate refuses
 note "f: a commit /Validate refuses"
 look close >/dev/null                                  # a box a failed case left up would hold the update key
@@ -270,5 +290,22 @@ l=$(wait_look 'does not load' 15); check "f: the message box says the update was
 look close >/dev/null
 h=$(vhead); check "f: HEAD unchanged" $([ "$h" = "${SHA[t2]}" ] && echo 1 || echo 0) "$h"
 ran UpdateProbeTwo "$P2" "f: the old hotkeys still work ($P2 runs Script_UpdateProbeTwo)"
+
+# ---------------------------------------------------------------- g: the same syntax error, /Validate skipped: the old instance's alive timer
+note "g: a syntax error with the check skipped"
+look close >/dev/null
+winvm ssh 'Get-CimInstance Win32_Process | ? { $_.Name -like "AutoHotkey*" -and $_.CommandLine -match "ahk-update\\clone\\main\.ahk" } | % { Stop-Process -Id $_.ProcessId -Force }' >/dev/null 2>&1
+sleep 1
+start_main "set AHK_UPDATE_VALIDATE=0&& "
+l=$(look); check "g: start: the clone's main.ahk runs (AHK_UPDATE_VALIDATE=0)" $(is "$l" '"mains":1,') "$l"
+set_remote "${SHA[t5]}"
+l=$(update 120); check "g: a commit with a syntax error and no /Validate: failed, undone by the old instance" $(is "$l" "\"update\":\"failed\",\"from\":\"${SHA[t2]}\",\"to\":\"${SHA[t5]}\",\"reason\":\"the new version does not load \\(.*\\); undone\"") "$l"
+l=$(wait_look '"mains":1,.*does not load' 30); check "g: one main.ahk runs (the new instance was closed) and the message says the update was undone" $(is "$l" "\"mains\":1,.*so the update was undone\\. Still on $(short "${SHA[t2]}")\\.") "$l"
+look close >/dev/null
+sleep 2
+l=$(look); check "g: no error box of the new instance is left, still one main.ahk" $(is "$l" '"mains":1,"dialogs":""') "$l"
+h=$(vhead); check "g: HEAD is the old commit" $([ "$h" = "${SHA[t2]}" ] && echo 1 || echo 0) "$h"
+out=$(vm "$GIT -C C:\\ahk-update\\clone status --porcelain --untracked-files=no"); check "g: no file of the clone is left changed" $([ -z "$out" ] && echo 1 || echo 0) "$out"
+ran UpdateProbeTwo "$P2" "g: the old instance kept running: its keys work ($P2 runs Script_UpdateProbeTwo)"
 
 finish
