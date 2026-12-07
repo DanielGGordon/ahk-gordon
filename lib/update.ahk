@@ -98,7 +98,7 @@ class AhkUpdater {
 
     ; An error while the new version starts: put the old commit back and start once more.
     static _StartError(e, mode) {
-        if !this._armed || ScriptKeyboard.Calls          ; an error after the auto-execute section is not the start's
+        if !this._armed
             return 0
         msg := e is Error ? e.Message (e.Extra != "" ? ": " e.Extra : "") : String(e)
         return this._StartFailed(msg)
@@ -376,7 +376,7 @@ class AhkUpdater {
                 txt := ""
                 try txt := WinGetText()
                 for ln in StrSplit(txt, "`n", "`r")
-                    if Trim(ln) != "" && !RegExMatch(ln, "^(OK|&OK|Cancel)$") {
+                    if Trim(ln) != "" && !RegExMatch(ln, "^&?(OK|Cancel|Abort|Retry|Ignore|Continue|Try Again|Yes|No)$") {
                         why := Trim(ln)
                         break
                     }

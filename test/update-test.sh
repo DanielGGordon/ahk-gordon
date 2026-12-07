@@ -158,21 +158,21 @@ check "set up: the clone on the VM is at the start commit, on main" $([[ $out ==
 vhead() { vm "$GIT -C C:\\ahk-update\\clone rev-parse HEAD" | tail -n1; }
 set_remote() { vm "$GIT -C C:\\ahk-update\\remote.git update-ref refs/heads/main $1" >/dev/null; }
 press() { winvm gui --timeout 30 "$AHK C:\\ahk-update\\press.ahk \"$1\"" >/dev/null 2>&1; }
-look() { winvm gui --timeout 30 "$AHK C:\\ahk-update\\look.ahk ${1:-}" 2>/dev/null | tr -d '\r' | grep '^{' | tail -n1; }
+look() { winvm gui --timeout 30 "$AHK C:\\ahk-update\\look.ahk ${1:-}" 2>/dev/null | tr -d '\r' | grep -a '^{' | tail -n1; }
 ulog() { vm 'Get-Content C:\ahk-update\out\update.jsonl -ErrorAction SilentlyContinue'; }
 slog() { vm 'Get-Content C:\ahk-update\out\scripts.jsonl -ErrorAction SilentlyContinue'; }
 start_main() { # [extra "set X=Y&& " prefix]
   winvm gui --detach "${1:-}set AHK_UPDATE_LOG=C:\\ahk-update\\out\\update.jsonl&& set AHK_SCRIPT_LOG=C:\\ahk-update\\out\\scripts.jsonl&& $AHK C:\\ahk-update\\clone\\main.ahk" >/dev/null 2>&1
   sleep 3
 }
-ulines() { ulog | grep -c '^{'; }
+ulines() { ulog | grep -ac '^{'; }
 # press Ctrl+Shift+F24, then wait (at most $1 s) for the next update-log line; prints it
 update() {
   local n deadline=$((SECONDS + ${1:-90})) l
   n=$(( $(ulines) + 1 ))
   press '^+F24'
   while [ $SECONDS -lt $deadline ]; do
-    l=$(ulog | grep '^{' | sed -n "${n}p")
+    l=$(ulog | grep -a '^{' | sed -n "${n}p")
     [ -n "$l" ] && { printf '%s' "$l"; return 0; }
     sleep 2
   done
