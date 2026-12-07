@@ -69,15 +69,30 @@ Script_TypeDate(*) {
   - a line that starts with `#` (no directives: no `#Include`, `#Requires`, `#SingleInstance`, `#HotIf` ...);
   - a line that starts with `/*` (block comments: use `;` comments instead);
   - a line that starts with `(` and has no `)` on it (a continuation section);
-  - the words `ExitApp`, `Reload`, `Hotkey`, `Hotstring` and `Persistent` written as code, in any letter case
-    (`exitapp`, `HOTSTRING`), as a command (`Reload`, `Hotkey "^j", f`) or as a call (`ExitApp()`). Any of them
-    would close or restart `main.ahk` and every snap key with it, or take over Dan's keys.
-- **Fine:** those five words inside a string (`MsgBox "Reload the page"`) or a `;` comment; a method call
-  such as `browser.Reload()` (a word right after a `.` is a method) and longer names such as `ReloadConfig()`;
+  - the seven words `ExitApp`, `Reload`, `Hotkey`, `Hotstring`, `Persistent`, `Suspend` and `Pause` written as
+    code, in any letter case (`exitapp`, `HOTSTRING`), as a command (`Reload`, `Suspend true`, `Hotkey "^j", f`)
+    or as a call (`ExitApp()`). Any of them would close, restart, pause or suspend `main.ahk` and every snap key
+    with it, or take over Dan's keys. The check cannot tell a variable from a command, so **none of the seven may
+    be used as a variable or function name either** (`pause := 1` is refused; call it `pausing`);
+  - a `%` in code (no `%name%` dynamic names or computed calls such as `%"Exit" "App"%()`);
+  - `::` in code (no hotkeys, hotstrings or remaps such as `^j::...` or `::btw::by the way`);
+  - a line that starts with `class` and a space (no classes: a class's static initialiser can run when
+    `main.ahk` loads);
+  - any control character except tab and the newline: no form feed, no NUL, no lone carriage return, no
+    Unicode line or paragraph separator. The file must be plain text. Windows (CRLF) or Unix (LF) line endings
+    are both fine, and so is a byte-order mark at the very start.
+- **Fine:** those seven words inside a string (`MsgBox "Reload the page"`) or a `;` comment; a method call
+  such as `browser.Reload()` or `player.Pause()` (a word right after a `.` is a method) and longer names such
+  as `ReloadConfig()`; a percent sign or `::` inside a string (`MsgBox "100% done"`, `"a::b"`); names that
+  merely start with `class` (`classList := []`);
   braces inside strings (`Send "{Enter}"`, `Send '{F5}'`, `MsgBox "}"`, a string with an escaped quote
   `"a``"}"`); object literals (`o := {a: 1, b: {c: 2}}`) and nested functions inside the one function.
   A `;` starts a comment only at the start of a line or after a space or tab. Strings do not span lines.
-- At most 40 000 bytes. WinRT or COM helpers are fine, nested inside the function. Files are UTF-8, LF.
+- **This check is a text check and is not airtight.** A function could still reach `ExitApp` or the like
+  through `DllCall`, a COM object, `OnMessage` or a function looked up from a string at run time; such a call
+  runs only when the script's key is pressed. Do not rely on the check as permission: **never try to end,
+  pause, suspend or reload the main script by any route**, whether or not the check would catch it.
+- At most 40 000 bytes. WinRT or COM helpers are fine, nested inside the function. Files are UTF-8 plain text.
 
 **How it runs.** Every script runs inside `main.ahk`, the one AutoHotkey process that also does Dan's window
 snapping. The function is called on its chord's key-down, in a new AutoHotkey thread; a second press while it

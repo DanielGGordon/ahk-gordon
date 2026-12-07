@@ -18,7 +18,7 @@
 ;   bind    ScriptKeysBind on made-up tables: each bad row (not [key, function], not a Script_ function, no
 ;           modifiers of its own, an unknown key, a chord twice, a chord of hotkeys.ahk or keyboard-keys.ahk) is
 ;           skipped and named while the good rows are bound; _ScriptRun's run log (AHK_SCRIPT_LOG)
-;   body    the body rules, version 2 (BodyProblem), on the 25 vectors of the rules text with their verdicts,
+;   body    the body rules, version 3 (BodyProblem), on the 43 vectors of the rules text with their verdicts,
 ;           and the real scripts\Update.ahk and scripts\PauseChrome.ahk
 #Include lib\script-test.ahk
 #Include ..\lib\snap.ahk
@@ -44,7 +44,9 @@ ROW_RE := '^    \["(\^?!?\+?#?)(F1[3-9]|F2[0-4])", Script_(' NAME_RE ')\],$'
 CLOSER_RE := "^\]$"
 BIND_RE := "^ScriptKeysBind\(ScriptKeys\)$"
 HEADER_RE := ["^; @label (\S.{0,39})$", "^; @description (\S.{0,199})$", "^; @request (.{0,2000})$", "^; @test (full|none: \S.{0,199})$"]
-FORBIDDEN_RE := "i)(?<![\w.])(ExitApp|Reload|Hotkey|Hotstring|Persistent)(?!\w)"   ; body rules version 2, rule 8
+FORBIDDEN_RE := "i)(?<![\w.])(ExitApp|Reload|Hotkey|Hotstring|Persistent|Suspend|Pause)(?!\w)"   ; body rules version 3, rule 8
+CONTROL_RE := "[\x00-\x08\x0B-\x1F\x7F\x{85}\x{2028}\x{2029}]"   ; version 3, rule 0c (\x0D = a lone CR once CRLF is gone; tab and LF are not here)
+CLASS_RE := "i)^class\s"                                              ; version 3, rule 11
 MAX_SCRIPT_BYTES := 40000
 
 ScriptTestBegin("script-keys")
@@ -141,11 +143,30 @@ ReadScriptKeys(text) {
     return {includes: includes, rows: rows}
 }
 
-; a script file's problem by the rules of design section 1.3 (header and body), or ""
+; A script file's text with its real bytes: FileRead(path, "RAW") into a buffer, then StrGet as UTF-8 over the whole
+; buffer. FileRead(path, "UTF-8") would strip a byte-order mark and the "`n" option could translate line endings,
+; so the check would not see what AutoHotkey itself sees; StrGet with an explicit encoding keeps a U+FEFF, and the
+; explicit size keeps a NUL (without it StrGet stops at the first one).
+ReadScript(path) {
+    buf := FileRead(path, "RAW")
+    return StrGet(buf, buf.Size, "UTF-8")
+}
+
+; a script file's problem by the rules of design section 1.3 (header and body), or ""; text is the file as
+; ReadScript returns it. Body rules version 3, "Reading the file into lines": 0a one leading U+FEFF dropped, 0b
+; CRLF to LF, 0c any remaining CR or listed control or line-separator character refused (before the header is
+; read), 0d split on LF only.
 ScriptProblem(name, text) {
     if StrPut(text, "UTF-8") - 1 > MAX_SCRIPT_BYTES
         return "more than " MAX_SCRIPT_BYTES " bytes"
-    lns := StrSplit(text, "`n", "`r")
+    if SubStr(text, 1, 1) = Chr(0xFEFF)
+        text := SubStr(text, 2)
+    text := StrReplace(text, "`r`n", "`n")
+    if (at := RegExMatch(text, CONTROL_RE)) {
+        StrReplace(SubStr(text, 1, at - 1), "`n", , , &before)
+        return "line " (before + 1) ": control characters are not allowed"
+    }
+    lns := StrSplit(text, "`n")
     if lns.Length < 6
         return "too short for the four header lines, a blank line and the function"
     for i, re in HEADER_RE
@@ -156,8 +177,8 @@ ScriptProblem(name, text) {
     return BodyProblem(name, lns)
 }
 
-; The body rules, version 2 (ticket 265): lines 6 to the end of a script, scanned line by line with one number,
-; depth. Returns "line <n>: <violation>" for the first violation, or "". lns = the file's lines without "`r".
+; The body rules, version 3 (ticket 265): lines 6 to the end of a script, scanned line by line with one number,
+; depth. Returns "line <n>: <violation>" for the first violation, or "". lns = the file's lines, split on LF only after ScriptProblem normalised the text.
 BodyProblem(name, lns) {
     last := 0
     loop lns.Length - 5
@@ -190,6 +211,12 @@ BodyProblem(name, lns) {
             return "line " i ": the function closes before the end of the file"
         if RegExMatch(code, FORBIDDEN_RE, &m)
             return "line " i ": " m[1] " is not allowed in a script"
+        if InStr(code, "%")
+            return "line " i ": dynamic names (%...%) are not allowed"
+        if InStr(code, "::")
+            return "line " i ": hotkeys and hotstrings are not allowed"
+        if RegExMatch(LTrim(code, " `t"), CLASS_RE)
+            return "line " i ": classes are not allowed"
     }
     if !opened
         return "no function Script_" name "(*) {"
@@ -261,7 +288,7 @@ PartFormat() {
         SplitPath(files[inc.name], &fname)
         if fname !== inc.name ".ahk"
             bad .= "scripts\" fname " is included as " inc.name ".ahk (the capitals differ); "
-        p := ScriptProblem(inc.name, FileRead(files[inc.name], "UTF-8"))
+        p := ScriptProblem(inc.name, ReadScript(files[inc.name]))
         if p != ""
             bad .= "scripts\" inc.name ".ahk " p "; "
     }
@@ -410,7 +437,7 @@ PartBind() {
     }
 }
 
-; ---------------------------------------------------------------- body: the body rules, version 2
+; ---------------------------------------------------------------- body: the body rules, version 3
 
 ; a script named Vec: the four header lines, a blank line, the opener, the given lines, the closer
 VecText(lines*) {
@@ -421,6 +448,7 @@ VecText(lines*) {
 }
 
 PartBody() {
+    CR := Chr(13)
     ; name, body lines (opener and final } are added), verdict "ok" or the text the refusal must contain
     vecs := [
         ["plain", ['    MsgBox "hi"'], "ok"],
@@ -445,12 +473,32 @@ PartBody() {
         ["block-comment", ["    /* x", "    */"], "block comments"],
         ["continuation", ['    x := "', "    (", "    text", '    )"'], "continuation sections"],
         ["directive", ["    #Include x.ahk"], "directives"],
-        ["unbalanced-open", ["    if true {"], "braces do not balance"]]
+        ["unbalanced-open", ["    if true {"], "braces do not balance"],
+        ["lone-cr-in-comment", ["    x := 1 `;" CR "}", '    Run "calc.exe"', "    y := 1 `;" CR "{"], "control characters"],
+        ["lone-cr-in-word", ["    Exit" CR "App"], "control characters"],
+        ["form-feed", ["    x := 1" Chr(12)], "control characters"],
+        ["line-separator", ["    x := 1 `;" Chr(0x2028) "}"], "control characters"],
+        ["suspend", ["    Suspend true"], "Suspend is not allowed"],
+        ["pause-command", ["    Pause"], "Pause is not allowed"],
+        ["pause-variable", ["    pause := 1"], "pause is not allowed"],
+        ["method-pause", ["    player.Pause()"], "ok"],
+        ["dynamic-call", ['    %"ExitApp"%()'], "dynamic names"],
+        ["percent-in-string", ['    MsgBox "100% done"'], "ok"],
+        ["hotkey-definition", ['    ^j::MsgBox "x"'], "hotkeys and hotstrings"],
+        ["hotstring-definition", ["    ::btw::by the way"], "hotkeys and hotstrings"],
+        ["colons-in-string", ['    MsgBox "a::b"'], "ok"],
+        ["nested-class", ["    class Boot {", '        static __New() => MsgBox("load")', "    }"], "classes are not allowed"],
+        ["class-in-name", ["    classList := []"], "ok"]]
     for v in vecs {
         p := ScriptProblem("Vec", VecText(v[2]*))
         ok := v[3] = "ok" ? p = "" : (p != "" && InStr(p, v[3]))
         Check("body: vector " v[1] ": " (v[3] = "ok" ? "ok" : "refused (" v[3] ")"), ok, p)
     }
+    ; crlf and bom: the plain vector with CRLF line endings, and with a byte-order mark first (both ok)
+    p := ScriptProblem("Vec", StrReplace(VecText('    MsgBox "hi"'), "`n", "`r`n"))
+    Check("body: vector crlf: ok", p = "", p)
+    p := ScriptProblem("Vec", Chr(0xFEFF) VecText('    MsgBox "hi"'))
+    Check("body: vector bom: ok", p = "", p)
     ; trailing-code: the function's } and then more code (rule B or C, either message)
     p := ScriptProblem("Vec", StrReplace(VecText(), "}`n", "}`nMsgBox `"after`"`n"))
     Check("body: vector trailing-code: refused (B or C)", p != "", p)
@@ -459,7 +507,7 @@ PartBody() {
     Check("body: vector top-level-before: refused (A)", p != "" && InStr(p, "must be exactly Script_Vec"), p)
     ; the real scripts stay ok
     for n in ["Update", "PauseChrome"] {
-        p := ScriptProblem(n, FileRead(ROOT "\scripts\" n ".ahk", "UTF-8"))
+        p := ScriptProblem(n, ReadScript(ROOT "\scripts\" n ".ahk"))
         Check("body: scripts\" n ".ahk is ok", p = "", p)
     }
 }
