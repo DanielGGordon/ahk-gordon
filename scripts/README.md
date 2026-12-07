@@ -63,6 +63,10 @@ Script_TypeDate(*) {
 - No line starts with `#` (no directives: no `#Include`, `#Requires`, `#SingleInstance`, `#HotIf` ...), and no
   line calls `ExitApp(`, `Reload(`, `Hotkey(`, `Hotstring(` or `Persistent(` (comments included: the check is
   on the text).
+  The check only catches the parenthesised form, so go further: never write the words `ExitApp`, `Reload`,
+  `Hotkey`, `Hotstring` or `Persistent` anywhere in a script, in any case and with or without parentheses
+  (`ExitApp` on its own line would still close `main.ahk` and every snap key with it). Keep the body inside
+  the one function: no indented line may close it early and start code after it.
 - At most 40 000 bytes. WinRT or COM helpers are fine, nested inside the function. Files are UTF-8, LF.
 
 **How it runs.** Every script runs inside `main.ahk`, the one AutoHotkey process that also does Dan's window

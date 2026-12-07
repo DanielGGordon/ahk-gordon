@@ -120,7 +120,7 @@ class AhkUpdater {
         if err != "" {
             try FileDelete(this.Marker)
             this._Log("failed", old, new, "the new version does not load (" msg "); undo failed: " err)
-            MsgBox(this._ResetFailedText(msg, old, err), this.Title, "Iconx T60")
+            MsgBox(this._ResetFailedText(msg, old, err) "`n`nNo AutoHotkey scripts are running now: after that command, start main.ahk again.", this.Title, "Iconx T60")
             return 1
         }
         this._Log("failed", old, new, "the new version does not load (" msg "); undone")
@@ -314,7 +314,7 @@ class AhkUpdater {
                 }
                 DllCall("CloseHandle", "ptr", h)
             } else
-                code := ProcessWaitClose(pid, ms // 1000) ? -2 : 0
+                code := ProcessWaitClose(pid, ms // 1000) ? -2 : -1      ; the exit code is unknown: never a success
         }
         txt := ""
         try txt := FileRead(outFile, "UTF-8")
