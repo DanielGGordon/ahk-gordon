@@ -40,6 +40,9 @@
 ;              changed, Apply: AutoHotkey's check fails on keyboard-keys.ahk, hotkeys.ahk is put back (the shipped
 ;              bytes), the banner names keyboard-keys.ahk and quotes AutoHotkey's error with its line, same
 ;              process, the change still pending; keyboard-keys.ahk is put back afterwards
+;   warnkeys   keyboard-keys.ahk given a load-time warning (a name never assigned; a message box by default):
+;              Apply: the check fails on it in well under its 5 s, the banner names keyboard-keys.ahk, the line
+;              and the name, no checking AutoHotkey process is left behind, hotkeys.ahk is put back
 ;   startfail  E29  a line in hotkeys.ahk that throws once at start after the Apply: the new instance puts the
 ;              backup back and starts once more; the third instance shows the "did not load" banner; old keys work
 ;   readonly   E5   a row written with a variable key: listed read-only with the reason; Enter on it does
@@ -82,7 +85,7 @@ for a in A_Args
     for p in StrSplit(a, ",")
         parts.Push(p)
 if !parts.Length || parts[1] = "all"
-    parts := ["list", "cancel", "apply", "modifier", "conflicts", "leave", "badfile", "badkeys", "startfail", "readonly", "bom", "rofile", "changed", "novalidate", "slowload"]
+    parts := ["list", "cancel", "apply", "modifier", "conflicts", "leave", "badfile", "badkeys", "warnkeys", "startfail", "readonly", "bom", "rofile", "changed", "novalidate", "slowload"]
 
 FindMain()
 if !MAIN_PID {
@@ -103,6 +106,7 @@ for part in parts {
             case "leave":     PartLeave()
             case "badfile":   PartBadFile()
             case "badkeys":   PartBadKeys()
+            case "warnkeys":  PartWarnKeys()
             case "startfail": PartStartFail()
             case "readonly":  PartReadOnly()
             case "bom":       PartBom()
@@ -338,7 +342,7 @@ RestoreShipped(part) {
     if changed
         WriteBytes(HK, SHIPPED)
     ; the script must run the shipped file: restarted when the file was changed or the editor is open
-    if changed || Editor() || !FindMain() || part = "startfail" || part = "readonly" || part = "badfile" || part = "badkeys" || part = "novalidate" || part = "slowload"
+    if changed || Editor() || !FindMain() || part = "startfail" || part = "readonly" || part = "badfile" || part = "badkeys" || part = "warnkeys" || part = "novalidate" || part = "slowload"
         StartMain()
     Check("after " part ": hotkeys.ahk is the shipped file", FileText(HK) == SHIPPED_TEXT)
 }
@@ -1001,6 +1005,41 @@ PartBadKeys() {
     } finally
         WriteBytes(KK, KK_SHIPPED)
     Check("badkeys: keyboard-keys.ahk is put back", Decode(ReadBytes(KK)) == Decode(KK_SHIPPED))
+}
+
+; A load-time warning (a name that is never assigned) is a message box by default, even under /Validate: the
+; check must report it as a refusal, well inside its 5 s limit, and leave no AutoHotkey process or box behind
+PartWarnKeys() {
+    pid := MAIN_PID
+    try {
+        WriteText(KK, Decode(KK_SHIPPED) "`nEditorWarnProbe() {`n    return editorWarnNeverAssigned`n}`n")
+        PlaceTarget()
+        OpenEditor()
+        CaptureChord("SnapKeys/SnapLeftHalf", CWA, "q")
+        WaitView((v) => F(v, "state") = "list", 0, 2000)
+        mark := MarkLog()
+        t0 := QPC()
+        ClickButton("apply")
+        v := WaitView((v) => InStr(F(v, "banner"), "AutoHotkey does not accept"), mark, 9000)
+        ms := Round(QPC() - t0)
+        Check("warnkeys: the check fails on the warning and the banner names keyboard-keys.ahk, the line and the name", RegExMatch(F(v, "banner")
+            , "^AutoHotkey does not accept keyboard-keys\.ahk, so hotkeys\.ahk was put back as it was: keyboard-keys\.ahk \(\d+\): Warning: .*editorWarnNeverAssigned"), {banner: F(v, "banner")})
+        Check("warnkeys: the check answered, it did not run into its 5 s limit", ms < 4000 && !InStr(F(v, "banner"), "took more than"), {ms: ms})
+        Sleep(300)
+        ; the checking AutoHotkey is a grandchild (through cmd): found by its command line, the wrapper's name
+        left := []
+        for p in ComObjGet("winmgmts:").ExecQuery("Select ProcessId from Win32_Process where Name like 'AutoHotkey%' and CommandLine like '%ahk-gordon-validate-%'")
+            left.Push(p.ProcessId)
+        Check("warnkeys: no checking AutoHotkey process (with its warning box) is left", left.Length = 0, {left: left.Length})
+        for k in left
+            try ProcessClose(k)
+        Check("warnkeys: hotkeys.ahk is put back (the shipped bytes)", FileText(HK) == SHIPPED_TEXT)
+        Check("warnkeys: same process", FindMain() = pid)
+        Check("warnkeys: the change is still pending", RowById("SnapKeys/SnapLeftHalf").state = "changed")
+        Tap("Escape"), Sleep(150), Tap("Tab"), Sleep(80), Tap("Enter"), Sleep(300)
+    } finally
+        WriteBytes(KK, KK_SHIPPED)
+    Check("warnkeys: keyboard-keys.ahk is put back", Decode(ReadBytes(KK)) == Decode(KK_SHIPPED))
 }
 
 PartStartFail() {

@@ -872,10 +872,20 @@ class ShortcutEditor {
 
     ; /Validate through cmd, stderr to a file, hidden, at most 5 s: {code, line, file}; file = the name of the
     ; file AutoHotkey's first error is in ("hotkeys.ahk", "keyboard-keys.ahk"), "" when the line names none
+    ; /Validate of the script: {code, line, file}; code -2 = it took more than 5 s. Through a wrapper that sends
+    ; load-time warnings to stdout: by default each is a message box, even under /Validate, so the check would
+    ; hang on it and leave the box open, and the restarted script would show it. A warning fails the check like
+    ; an error (as lib\update.ahk _Validate does).
     static _RunValidate() {
         err := A_Temp "\ahk-gordon-validate-" ProcessExist() ".txt"
+        wrap := A_Temp "\ahk-gordon-validate-" ProcessExist() ".ahk"
+        SplitPath(A_ScriptFullPath, &scriptName)
         try FileDelete(err)
-        cmd := A_ComSpec ' /c ""' A_AhkPath '" /ErrorStdOut=UTF-8 /Validate "' A_ScriptFullPath '" 2> "' err '""'
+        try FileDelete(wrap)
+        try FileAppend("#Warn VarUnset, StdOut`n#Warn Unreachable, StdOut`n#Include " A_ScriptDir "\`n#Include " scriptName "`n", wrap, "UTF-8")
+        catch as e
+            return {code: 1, line: "could not write " wrap " (" e.Message ")", file: ""}
+        cmd := A_ComSpec ' /c ""' A_AhkPath '" /ErrorStdOut=UTF-8 /Validate "' wrap '" > "' err '" 2>&1"'
         code := -1
         try {
             Run(cmd, , "Hide", &pid)
@@ -883,23 +893,31 @@ class ShortcutEditor {
             if h {
                 if DllCall("WaitForSingleObject", "ptr", h, "uint", 5000, "uint") = 0
                     DllCall("GetExitCodeProcess", "ptr", h, "uint*", &code)
-                else
-                    code := -2, ProcessClose(pid)
+                else {
+                    code := -2                     ; cmd and the AutoHotkey it started: the whole tree
+                    try RunWait(A_ComSpec " /c taskkill /T /F /PID " pid, , "Hide")
+                }
                 DllCall("CloseHandle", "ptr", h)
             } else {
                 ProcessWaitClose(pid, 5)
                 code := FileExist(err) && FileGetSize(err) > 0 ? 2 : 0
             }
         }
-        line := ""
-        try {
-            txt := FileRead(err, "UTF-8")
-            for ln in StrSplit(txt, "`n", "`r")
-                if Trim(ln) != "" {
-                    line := Trim(ln)
+        try FileDelete(wrap)
+        line := "", txt := ""
+        try txt := FileRead(err, "UTF-8")
+        if code = 0 && InStr(txt, "==>")           ; a warning: AutoHotkey still exits 0
+            code := 1
+        lines := StrSplit(txt, "`n", "`r")
+        for i, ln in lines
+            if InStr(ln, "==>") || line = "" && Trim(ln) != "" {
+                line := Trim(ln)
+                if InStr(ln, "==>") {
+                    if i < lines.Length && InStr(lines[i + 1], "Specifically:")      ; the name the warning is about
+                        line .= " " Trim(lines[i + 1])
                     break
                 }
-        }
+            }
         try FileDelete(err)
         ; "C:\x\hotkeys.ahk (23) : ==> Missing """  ->  "hotkeys.ahk (23): Missing """"
         fname := ""
