@@ -18,7 +18,7 @@
 ;   bind    ScriptKeysBind on made-up tables: each bad row (not [key, function], not a Script_ function, no
 ;           modifiers of its own, an unknown key, a chord twice, a chord of hotkeys.ahk or keyboard-keys.ahk) is
 ;           skipped and named while the good rows are bound; _ScriptRun's run log (AHK_SCRIPT_LOG)
-;   body    the body rules, version 3 (BodyProblem), on the 43 vectors of the rules text with their verdicts,
+;   body    the body rules, version 4 (BodyProblem), on the 54 vectors of the rules text with their verdicts,
 ;           and the real scripts\Update.ahk and scripts\PauseChrome.ahk
 #Include lib\script-test.ahk
 #Include ..\lib\snap.ahk
@@ -43,11 +43,12 @@ OPENER_RE := "^ScriptKeys := \[$"
 ROW_RE := '^    \["(\^?!?\+?#?)(F1[3-9]|F2[0-4])", Script_(' NAME_RE ')\],$'
 CLOSER_RE := "^\]$"
 BIND_RE := "^ScriptKeysBind\(ScriptKeys\)$"
-HEADER_RE := ["^; @label (\S.{0,39})$", "^; @description (\S.{0,199})$", "^; @request (.{0,2000})$", "^; @test (full|none: \S.{0,199})$"]
-FORBIDDEN_RE := "i)(?<![\w.])(ExitApp|Reload|Hotkey|Hotstring|Persistent|Suspend|Pause)(?!\w)"   ; body rules version 3, rule 8
+HEADER_RE := ["^; @label ([^ \t].{0,39})$", "^; @description ([^ \t].{0,199})$", "^; @request (.{0,2000})$", "^; @test (full|none: [^ \t].{0,199})$"]   ; version 4: whitespace is space and tab only, so \S is [^ \t]
+FORBIDDEN_RE := "i)(?<![\w.])(ExitApp|Reload|Hotkey|Hotstring|Persistent|Suspend|Pause|A_ScriptHwnd|OnExit|OnError)(?!\w)"   ; body rules version 4, rule 8
 CONTROL_RE := "[\x00-\x08\x0B-\x1F\x7F\x{85}\x{2028}\x{2029}]"   ; version 3, rule 0c (\x0D = a lone CR once CRLF is gone; tab and LF are not here)
-CLASS_RE := "i)^class\s"                                              ; version 3, rule 11
+CLASS_RE := "i)^class[ \t]"                                           ; version 4, rule 11 (space or tab, never \s)
 MAX_SCRIPT_BYTES := 40000
+NULC := Chr(0xFFFF)   ; stands for one zero byte in a vector (TextBuf)
 
 ScriptTestBegin("script-keys")
 parts := []
@@ -143,22 +144,43 @@ ReadScriptKeys(text) {
     return {includes: includes, rows: rows}
 }
 
-; A script file's text with its real bytes: FileRead(path, "RAW") into a buffer, then StrGet as UTF-8 over the whole
-; buffer. FileRead(path, "UTF-8") would strip a byte-order mark and the "`n" option could translate line endings,
-; so the check would not see what AutoHotkey itself sees; StrGet with an explicit encoding keeps a U+FEFF, and the
-; explicit size keeps a NUL (without it StrGet stops at the first one).
-ReadScript(path) {
-    buf := FileRead(path, "RAW")
-    return StrGet(buf, buf.Size, "UTF-8")
+; A script file's real bytes: FileRead(path, "RAW") into a Buffer, never a string. ScriptProblem tests the buffer for
+; a zero byte first (AutoHotkey's string functions stop at a NUL, so what follows one would go unchecked, and real
+; AutoHotkey runs it: body rules version 4) and only then makes a string with StrGet over the whole buffer, which
+; keeps a U+FEFF (FileRead(path, "UTF-8") would strip it).
+ReadScript(path) => FileRead(path, "RAW")
+
+; the text of a string as a UTF-8 Buffer; the placeholder NULC (U+FFFF) becomes one zero byte, so a vector can
+; carry a NUL as the file would (an AutoHotkey string cannot be trusted to keep one through StrPut)
+TextBuf(text) {
+    parts := StrSplit(text, NULC)
+    size := 0
+    for p in parts
+        size += StrPut(p, "UTF-8") - 1
+    buf := Buffer(size + parts.Length, 0), at := 0                    ; one spare byte for StrPut's own terminator
+    for i, p in parts
+        at += StrPut(p, buf.Ptr + at, buf.Size - at, "UTF-8")      ; its terminator is the zero byte between two pieces
+    buf.Size := size + parts.Length - 1
+    return buf
 }
 
 ; a script file's problem by the rules of design section 1.3 (header and body), or ""; text is the file as
-; ReadScript returns it. Body rules version 3, "Reading the file into lines": 0a one leading U+FEFF dropped, 0b
-; CRLF to LF, 0c any remaining CR or listed control or line-separator character refused (before the header is
-; read), 0d split on LF only.
-ScriptProblem(name, text) {
-    if StrPut(text, "UTF-8") - 1 > MAX_SCRIPT_BYTES
+; ReadScript returns it (a Buffer of its bytes). Body rules version 4, "Reading the file into lines": a zero byte
+; anywhere is refused first (0c, with its line: the 0x0A bytes before it, plus one), then 0a one leading U+FEFF
+; dropped, 0b CRLF to LF, 0c any remaining CR or listed control or line-separator character refused (before the
+; header is read), 0d split on LF only.
+ScriptProblem(name, buf) {
+    if buf.Size > MAX_SCRIPT_BYTES
         return "more than " MAX_SCRIPT_BYTES " bytes"
+    lf := 0
+    loop buf.Size {
+        b := NumGet(buf, A_Index - 1, "UChar")
+        if b = 10
+            lf++
+        else if b = 0
+            return "line " (lf + 1) ": control characters are not allowed"
+    }
+    text := StrGet(buf, buf.Size, "UTF-8")
     if SubStr(text, 1, 1) = Chr(0xFEFF)
         text := SubStr(text, 2)
     text := StrReplace(text, "`r`n", "`n")
@@ -172,12 +194,12 @@ ScriptProblem(name, text) {
     for i, re in HEADER_RE
         if !RegExMatch(lns[i], re)
             return "line " i ": not the header line " SubStr(re, 2, InStr(re, "(") - 3) "...: " lns[i]
-    if Trim(lns[5]) != ""
+    if Trim(lns[5], " `t") != ""
         return "line 5 must be blank"
     return BodyProblem(name, lns)
 }
 
-; The body rules, version 3 (ticket 265): lines 6 to the end of a script, scanned line by line with one number,
+; The body rules, version 4 (ticket 265): lines 6 to the end of a script, scanned line by line with one number,
 ; depth. Returns "line <n>: <violation>" for the first violation, or "". lns = the file's lines, split on LF only after ScriptProblem normalised the text.
 BodyProblem(name, lns) {
     last := 0
@@ -206,7 +228,9 @@ BodyProblem(name, lns) {
         else if i = last && ln != "}"
             return "line " i ": the last line that is not blank must be exactly }"
         low := 1 << 30                  ; the lowest depth right after a } on this line
-        code := ScanLine(ln, &depth, &low)
+        code := ScanLine(ln, &depth, &low, &semi)
+        if semi
+            return "line " i ": a `; after a space inside a string starts a comment in AutoHotkey; write ```;"
         if i != last && low < 1 && opened && i > 5
             return "line " i ": the function closes before the end of the file"
         if RegExMatch(code, FORBIDDEN_RE, &m)
@@ -228,8 +252,9 @@ BodyProblem(name, lns) {
 }
 
 ; One line of a body: depth changes by { and } outside strings and comments (low = the lowest depth reached
-; right after a }); returns the code text, each string replaced by one space.
-ScanLine(ln, &depth, &low) {
+; right after a }); returns the code text, each string replaced by one space. semi: a ; inside a string right after a space or tab.
+ScanLine(ln, &depth, &low, &semi) {
+    semi := false
     code := "", q := "", n := StrLen(ln), k := 1
     while k <= n {
         c := SubStr(ln, k, 1), k++
@@ -238,6 +263,10 @@ ScanLine(ln, &depth, &low) {
                 k++
             else if c = q
                 q := ""
+            else if c = ";" && InStr(" `t", SubStr(ln, k - 2, 1)) {     ; version 4: AutoHotkey cuts the line here even inside quotes
+                semi := true
+                return code
+            }
             continue
         }
         if c = '"' || c = "'" {
@@ -488,23 +517,49 @@ PartBody() {
         ["hotstring-definition", ["    ::btw::by the way"], "hotkeys and hotstrings"],
         ["colons-in-string", ['    MsgBox "a::b"'], "ok"],
         ["nested-class", ["    class Boot {", '        static __New() => MsgBox("load")', "    }"], "classes are not allowed"],
-        ["class-in-name", ["    classList := []"], "ok"]]
+        ["class-in-name", ["    classList := []"], "ok"],
+        ["nul-in-function", ["    x := 1" NULC], "control characters"],
+        ["semicolon-in-string", ['    x := "a `; b"'], "a `; after a space inside a string"],
+        ["tab-semicolon-in-string", ["    MsgBox('a" Chr(9) "; b')"], "a `; after a space inside a string"],
+        ["escaped-semicolon-in-string", ['    x := "a ``; b"'], "ok"],
+        ["tight-semicolon-in-string", ['    x := "a;b"'], "ok"],
+        ["script-hwnd", ['    PostMessage(0x111, 65307, 0, , "ahk_id " A_ScriptHwnd)'], "A_ScriptHwnd is not allowed"],
+        ["onexit", ["    OnExit((*) => 1)"], "OnExit is not allowed"],
+        ["onerror", ["    OnError((*) => 1)"], "OnError is not allowed"],
+        ["onexit-method", ["    app.OnExit()"], "ok"]]
     for v in vecs {
-        p := ScriptProblem("Vec", VecText(v[2]*))
+        p := ScriptProblem("Vec", TextBuf(VecText(v[2]*)))
         ok := v[3] = "ok" ? p = "" : (p != "" && InStr(p, v[3]))
         Check("body: vector " v[1] ": " (v[3] = "ok" ? "ok" : "refused (" v[3] ")"), ok, p)
     }
     ; crlf and bom: the plain vector with CRLF line endings, and with a byte-order mark first (both ok)
-    p := ScriptProblem("Vec", StrReplace(VecText('    MsgBox "hi"'), "`n", "`r`n"))
+    p := ScriptProblem("Vec", TextBuf(StrReplace(VecText('    MsgBox "hi"'), "`n", "`r`n")))
     Check("body: vector crlf: ok", p = "", p)
-    p := ScriptProblem("Vec", Chr(0xFEFF) VecText('    MsgBox "hi"'))
+    p := ScriptProblem("Vec", TextBuf(Chr(0xFEFF) VecText('    MsgBox "hi"')))
     Check("body: vector bom: ok", p = "", p)
     ; trailing-code: the function's } and then more code (rule B or C, either message)
-    p := ScriptProblem("Vec", StrReplace(VecText(), "}`n", "}`nMsgBox `"after`"`n"))
+    p := ScriptProblem("Vec", TextBuf(StrReplace(VecText(), "}`n", "}`nMsgBox `"after`"`n")))
     Check("body: vector trailing-code: refused (B or C)", p != "", p)
     ; top-level-before: code before the opener (rule A)
-    p := ScriptProblem("Vec", StrReplace(VecText('    MsgBox "hi"'), "`nScript_Vec", "`nx := 1`nScript_Vec"))
+    p := ScriptProblem("Vec", TextBuf(StrReplace(VecText('    MsgBox "hi"'), "`nScript_Vec", "`nx := 1`nScript_Vec")))
     Check("body: vector top-level-before: refused (A)", p != "" && InStr(p, "must be exactly Script_Vec"), p)
+    ; nul-after-function: the plain vector, then after its final } a line holding one NUL and a line of code
+    p := ScriptProblem("Vec", TextBuf(VecText('    MsgBox "hi"') NULC "`nMsgBox `"runs at load`"`n"))
+    Check("body: vector nul-after-function: refused (0c)", InStr(p, "line 9: control characters"), p)
+    ; the same bytes as a file on disk, read by ReadScript, the function the ladder uses for scripts\
+    tmp := A_Temp "\script-keys-test-nul-" A_TickCount ".ahk"
+    try {
+        f := FileOpen(tmp, "w"), f.RawWrite(TextBuf(VecText('    MsgBox "hi"') NULC "`nMsgBox `"runs at load`"`n")), f.Close()
+        p := ScriptProblem("Vec", ReadScript(tmp))
+    } finally
+        try FileDelete(tmp)
+    Check("body: a file with a NUL after the function, through ReadScript: refused (0c)", InStr(p, "line 9: control characters"), p)
+    ; nbsp-line-5: line 5 holds only U+00A0, which is not blank
+    p := ScriptProblem("Vec", TextBuf(StrReplace(VecText('    MsgBox "hi"'), "@test none: vector`n`n", "@test none: vector`n" Chr(0xA0) "`n")))
+    Check("body: vector nbsp-line-5: refused (line 5 must be blank)", InStr(p, "line 5 must be blank"), p)
+    ; label-starts-nbsp: header line 1 is "; @label " then U+00A0 then Vec: valid
+    p := ScriptProblem("Vec", TextBuf(StrReplace(VecText('    MsgBox "hi"'), "; @label Vec", "; @label " Chr(0xA0) "Vec")))
+    Check("body: vector label-starts-nbsp: ok", p = "", p)
     ; the real scripts stay ok
     for n in ["Update", "PauseChrome"] {
         p := ScriptProblem(n, ReadScript(ROOT "\scripts\" n ".ahk"))
