@@ -60,14 +60,50 @@ Script_TypeDate(*) {
 - Every line in between starts with whitespace or `;`. So there is exactly **one top-level function**: put
   helpers inside it as nested functions, keep state in `static` variables, and define no globals, classes,
   hotkeys or hotstrings.
-- No line starts with `#` (no directives: no `#Include`, `#Requires`, `#SingleInstance`, `#HotIf` ...), and no
-  line calls `ExitApp(`, `Reload(`, `Hotkey(`, `Hotstring(` or `Persistent(` (comments included: the check is
-  on the text).
-  The check only catches the parenthesised form, so go further: never write the words `ExitApp`, `Reload`,
-  `Hotkey`, `Hotstring` or `Persistent` anywhere in a script, in any case and with or without parentheses
-  (`ExitApp` on its own line would still close `main.ahk` and every snap key with it). Keep the body inside
-  the one function: no indented line may close it early and start code after it.
-- At most 40 000 bytes. WinRT or COM helpers are fine, nested inside the function. Files are UTF-8, LF.
+- **Nothing may run outside the function.** The check reads the body line by line and counts `{` and `}`
+  that are real code (not inside a string, not in a `;` comment). Depth 1 starts at the opener's `{`; a `}`
+  that would take it below 1 before the final `}` is refused, even in the middle of a line (`} MsgBox("x") {`),
+  and the braces must balance at the end. So no code may follow the function's closing `}`, and an indented
+  `}` may not close it early and leave code after it.
+- **Refused anywhere in the body:**
+  - a line that starts with `#` (no directives: no `#Include`, `#Requires`, `#SingleInstance`, `#HotIf` ...);
+  - a line that starts with `/*` (block comments: use `;` comments instead);
+  - a line that starts with `(` and has no `)` on it (a continuation section);
+  - the ten words `ExitApp`, `Reload`, `Hotkey`, `Hotstring`, `Persistent`, `Suspend`, `Pause`,
+    `A_ScriptHwnd`, `OnExit` and `OnError` written as code, in any letter case (`exitapp`, `HOTSTRING`), as a command (`Reload`, `Suspend true`, `Hotkey "^j", f`)
+    or as a call (`ExitApp()`). Any of them would close, restart, pause or suspend `main.ahk` and every snap key
+    with it, or take over Dan's keys (`A_ScriptHwnd` is the main script's own window: a menu command posted to it exits,
+    reloads, suspends or pauses the script; `OnExit` and `OnError` hook the script's shutdown and error
+    handling, which the Update key's undo depends on). The check cannot tell a variable from a command, so
+    **none of the ten may be used as a variable or function name either** (`pause := 1` is refused; call it `pausing`);
+  - a `%` in code (no `%name%` dynamic names or computed calls such as `%"Exit" "App"%()`);
+  - `::` in code (no hotkeys, hotstrings or remaps such as `^j::...` or `::btw::by the way`);
+  - a line that starts with `class` and a space (no classes: a class's static initialiser can run when
+    `main.ahk` loads);
+  - a `;` inside a string right after a space or tab (`x := "a ; b"`, `MsgBox('a<TAB>; b')`). **A `;` after
+    a space or tab starts a comment EVEN INSIDE A QUOTED STRING**: AutoHotkey cuts the line there and the
+    script will not load. A string that needs " ;" must write the semicolon as backtick-semicolon:
+    ``x := "a `; b"``. `"a;b"` (no space before it) is fine;
+  - any control character except tab and the newline: no form feed, no NUL, no lone carriage return, no
+    Unicode line or paragraph separator. The file must be plain text. Windows (CRLF) or Unix (LF) line endings
+    are both fine, and so is a byte-order mark at the very start.
+- **Fine:** those ten words inside a string (`MsgBox "Reload the page"`) or a `;` comment; a method call
+  such as `browser.Reload()` or `player.Pause()` (a word right after a `.` is a method) and longer names such
+  as `ReloadConfig()`; a percent sign or `::` inside a string (`MsgBox "100% done"`, `"a::b"`); names that
+  merely start with `class` (`classList := []`);
+  braces inside strings (`Send "{Enter}"`, `Send '{F5}'`, `MsgBox "}"`, a string with an escaped quote
+  `"a``"}"`); object literals (`o := {a: 1, b: {c: 2}}`) and nested functions inside the one function.
+  A `;` starts a comment only at the start of a line or after a space or tab (and that holds inside a string
+  too, see above). Strings do not span lines. "Whitespace" in these rules means space and tab only: a
+  no-break space is an ordinary character, not a blank.
+- **This check is a text check and is not airtight.** A function could still end or freeze the main script
+  through `DllCall` (for example `ExitProcess`), a COM object, `ProcessClose(ProcessExist())`, `OnMessage`, a
+  `PostMessage` or `SendMessage` of a menu command to the script's own window found some other way than
+  `A_ScriptHwnd`, or `BlockInput`; and it can `Run` or delete anything. Such a call runs only when the script's
+  key is pressed, never when `main.ahk` loads. Do not rely on the check as permission: **never try to end,
+  pause, suspend, reload or freeze the main script, or block the keyboard, by any route**, whether or not the
+  check would catch it.
+- At most 40 000 bytes. WinRT or COM helpers are fine, nested inside the function. Files are UTF-8 plain text.
 
 **How it runs.** Every script runs inside `main.ahk`, the one AutoHotkey process that also does Dan's window
 snapping. The function is called on its chord's key-down, in a new AutoHotkey thread; a second press while it
