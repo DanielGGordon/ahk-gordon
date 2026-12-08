@@ -740,9 +740,14 @@ with its time:
    hotkeys.ahk.bak (<Windows' message>). Nothing was changed.`
 4. **Write.** The new bytes to `hotkeys.ahk.tmp`, then `FileMove(tmp, hotkeys.ahk, 1)`. Fails: stop,
    delete the tmp file, same kind of message. The file is either the old or the new one, never half.
-5. **Validate.** `"<A_AhkPath>" /ErrorStdOut=UTF-8 /Validate "<A_ScriptFullPath>"`, through `cmd /c` with
-   stderr sent to a temporary file, hidden, waited for at most 5 s. Exit code 0: go on. Anything else
-   (2 = a load error; a timeout): **put the backup back** (`FileCopy(bak, hotkeys.ahk, 1)`), keep the
+5. **Validate.** `"<A_AhkPath>" /ErrorStdOut=UTF-8 /Validate "<wrapper>"`, through `cmd /c` with
+   stdout and stderr sent to a temporary file, hidden, waited for at most 5 s. The wrapper is a temporary
+   file: `#Warn VarUnset, StdOut`, `#Warn Unreachable, StdOut`, `#Include <A_ScriptDir>\`, `#Include main.ahk`.
+   Without it a load-time warning (a misspelled name) is a message box even under `/Validate`: the check
+   hung on it for the 5 s and left the box open. With it the warning is a `==>` line in the output, and
+   any `==>` line fails the check although AutoHotkey exits 0. On a timeout the whole process tree is
+   killed (`taskkill /T`), not only `cmd`. Exit code 0 and no `==>` line: go on. Anything else
+   (2 = a load error; a warning; a timeout): **put the backup back** (`FileCopy(bak, hotkeys.ahk, 1)`), keep the
    window and the pending changes, banner in `danger`: `AutoHotkey does not accept the new hotkeys.ahk,
    so it was put back as it was: hotkeys.ahk (23): Missing """`. The editor cannot cause a load error
    itself (it only writes key names between existing quotes), so this means the file, or another file of
@@ -988,6 +993,7 @@ How things are measured:
 | E26 | Back to the shipped file | same | after E25: `Reset all`, Apply: `hotkeys.ahk` equals the shipped bytes exactly; `.bak` equals E25's file |
 | E27 | Cancel writes nothing | `editor-keys.ahk cancel` | three changes, then each of `Cancel` + `Discard`, Esc + `Discard`, the close button + `Discard`: the file's bytes and time stamp unchanged, no `.bak` created, same process id |
 | E28 | The check fails | `editor-keys.ahk badfile` | `main.ahk` running; the test then writes a `hotkeys.ahk` with a syntax error in a settings line. The editor opens with the "changed after the script started" banner; one key changed; Apply: `/Validate` exits 2; the file equals the test's broken file byte for byte (not the shipped one); the banner has AutoHotkey's error line with its line number; same process id; the old shortcuts work; the pending change is still in the list |
+| E28b | The check meets a warning | `editor-keys.ahk warnkeys` | `main.ahk` running; the test appends to `keyboard-keys.ahk` a function that reads a name never assigned (a load-time warning, a message box by default). One key changed; Apply: the check fails in under 4 s, not at its 5 s limit; the banner names `keyboard-keys.ahk`, the line and the name; no checking AutoHotkey process is left; `hotkeys.ahk` equals the shipped bytes; same process id; the pending change is still in the list |
 | E29 | An error when the new instance starts | fixture `hotkeys.ahk` with a line that throws once if a flag file exists and deletes it; the test creates the flag after the start, changes one key, Apply | the file ends equal to the fixture; three process ids were seen; the last instance is running, the editor is open with the "did not load" banner and the thrown message; no AutoHotkey dialog; the old shortcuts work; log: `rollback` with `by: new` |
 | E30 | The restart does not happen | `Validate := false`, the broken file of E28, one key changed, Apply | AutoHotkey's "not reloaded" box appears (the test closes it); 3 s later the file equals the broken file the test wrote, the banner of section 8.2 is shown, same process id; log: `rollback` with `by: old` |
 | E31 | The file changes while the window is open | `editor-keys.ahk race` | two pending changes; the test rewrites the file with another key in the row of one of them; Apply: nothing written (bytes equal the test's file), the banner of 8.5 with `1 of your changes no longer fit`, the other change still pending; Apply again writes it |
