@@ -10,8 +10,14 @@
 ; One window with a caption, no controls: drawn with GDI rectangles and DrawTextW into an off-screen bitmap in
 ; physical pixels, as the layout picker is, in the picker's palette. Created at the first opening, hidden
 ; afterwards.
+;
+; Started on its own (double-click on this file), it opens the editor of the running main.ahk, starting main.ahk
+; first when it is not running, and exits: the editor has to live in main.ahk, which owns the keys it changes.
 #Include %A_LineFile%\..\snap-picker.ahk
+#Include %A_LineFile%\..\snap-split.ahk       ; the layouts' labels (SnapSplit.SplitIndex)
 
+if A_LineFile = A_ScriptFullPath
+    ShortcutEditorLaunch()                     ; does not return
 ShortcutEditor.StartCheck()
 
 class ShortcutEditor {
@@ -199,6 +205,10 @@ class ShortcutEditor {
             A_TrayMenu.Insert("2&")
             A_TrayMenu.Default := "Edit shortcuts..."
         }
+        ; lib\shortcut-editor.ahk started on its own asks this instance to open the window (ShortcutEditorLaunch)
+        msg := DllCall("RegisterWindowMessage", "str", "ahk-gordon.OpenShortcutEditor", "uint")
+        DllCall("ChangeWindowMessageFilterEx", "ptr", A_ScriptHwnd, "uint", msg, "uint", 1, "ptr", 0)
+        OnMessage(msg, (*) => (SetTimer(() => ShortcutEditor.Open(), -1), 1))
         wasArmed := this._armed
         this._armed := false
         this._Log("start", {applied: this._applied, armed: wasArmed ? 1 : 0, rolledback: this._startBanner != "" ? 1 : 0})
@@ -2517,4 +2527,51 @@ class ShortcutEditor {
 ; sign that a restart after an Apply worked (docs/shortcut-editor-design.md section 8.3).
 ShortcutEditorBind(modifier, key, file := A_ScriptDir "\hotkeys.ahk") {
     ShortcutEditor.Bind(modifier, key, file)
+}
+
+; ---------------------------------------------------------------- started on its own
+
+; This file was double-clicked: open the editor in main.ahk (start it if it is not running) and exit.
+ShortcutEditorLaunch() {
+    buf := Buffer(2048)
+    DllCall("GetFullPathName", "str", A_LineFile "\..\..\main.ahk", "uint", 1024, "ptr", buf, "ptr", 0)
+    main := StrGet(buf)
+    if !FileExist(main) {
+        MsgBox("main.ahk was not found next to the lib folder (" main ").", "Shortcut editor", "Icon!")
+        ExitApp()
+    }
+    DetectHiddenWindows(true)
+    SetTitleMatchMode(2)
+    win := main " - AutoHotkey ahk_class AutoHotkey"
+    hwnd := WinExist(win)
+    if !hwnd {
+        Run('"' A_AhkPath '" "' main '"')
+        hwnd := WinWait(win, , 10)
+        if hwnd
+            Sleep(300)                     ; let hotkeys.ahk reach ShortcutEditorBind
+    }
+    if !hwnd {
+        MsgBox("main.ahk did not start within 10 seconds, so the shortcut editor cannot open.", "Shortcut editor", "Icon!")
+        ExitApp()
+    }
+    try DllCall("AllowSetForegroundWindow", "uint", WinGetPID(hwnd))
+    msg := DllCall("RegisterWindowMessage", "str", "ahk-gordon.OpenShortcutEditor", "uint")
+    ok := false, res := 0
+    loop 20 {                              ; up to 2 s while a fresh main.ahk binds its keys
+        sent := DllCall("SendMessageTimeout", "ptr", hwnd, "uint", msg, "ptr", 0, "ptr", 0, "uint", 2, "uint", 1000, "ptr*", &res)
+        if ok := (sent && res = 1)
+            break
+        Sleep(100)
+    }
+    if !ok {
+        MsgBox("main.ahk is running but did not answer, so the shortcut editor did not open. Use Ctrl+Win+Alt+S or the tray menu.", "Shortcut editor", "Icon!")
+        ExitApp()
+    }
+    ; A main.ahk that has just started may not be allowed to take the focus; this process, which the user just
+    ; started, is: bring the window forward from here.
+    DetectHiddenWindows(false)
+    ed := "Edit shortcuts ahk_class AutoHotkeyGUI ahk_pid " WinGetPID(hwnd)
+    if WinWait(ed, , 2) && !WinWaitActive(ed, , 0.5)
+        try WinActivate(ed)
+    ExitApp()
 }
