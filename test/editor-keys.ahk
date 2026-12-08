@@ -1026,9 +1026,9 @@ PartWarnKeys() {
             , "^AutoHotkey does not accept keyboard-keys\.ahk, so hotkeys\.ahk was put back as it was: keyboard-keys\.ahk \(\d+\): Warning: .*editorWarnNeverAssigned"), {banner: F(v, "banner")})
         Check("warnkeys: the check answered, it did not run into its 5 s limit", ms < 4000 && !InStr(F(v, "banner"), "took more than"), {ms: ms})
         Sleep(300)
-        ; the checking AutoHotkey is a grandchild (through cmd): found by its command line, the wrapper's name
+        ; the checking AutoHotkey is a grandchild (through cmd): found by its command line
         left := []
-        for p in ComObjGet("winmgmts:").ExecQuery("Select ProcessId from Win32_Process where Name like 'AutoHotkey%' and CommandLine like '%ahk-gordon-validate-%'")
+        for p in ComObjGet("winmgmts:").ExecQuery("Select ProcessId from Win32_Process where Name like 'AutoHotkey%' and CommandLine like '%/Validate%'")
             left.Push(p.ProcessId)
         Check("warnkeys: no checking AutoHotkey process (with its warning box) is left", left.Length = 0, {left: left.Length})
         for k in left
