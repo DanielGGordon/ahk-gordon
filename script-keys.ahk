@@ -3,8 +3,10 @@
 ; one table row per script, four-space row indent, rows appended before the closing bracket).
 #Include %A_LineFile%\..\scripts\Update.ahk
 #Include %A_LineFile%\..\scripts\PauseChrome.ahk
+#Include %A_LineFile%\..\scripts\UnzipLatestDownload.ahk
 ScriptKeys := [
     ["^+F24", Script_Update],
     ["^+#F13", Script_PauseChrome],
+    ["^+#F14", Script_UnzipLatestDownload],
 ]
 ScriptKeysBind(ScriptKeys)
