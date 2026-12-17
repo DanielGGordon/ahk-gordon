@@ -588,6 +588,7 @@ Saved arrangements~Bring back arrangement 3~Ctrl+Win+Alt+F3
 Saved arrangements~Save arrangement 1~Ctrl+Win+Alt+F5
 Saved arrangements~Save arrangement 2~Ctrl+Win+Alt+F6
 Saved arrangements~Save arrangement 3~Ctrl+Win+Alt+F7
+Clipboard history~Open clipboard history~Win+V
 Shortcut editor~Open this window~Ctrl+Win+Alt+S
     )"
     PlaceTarget()
@@ -604,7 +605,7 @@ Shortcut editor~Open this window~Ctrl+Win+Alt+S
         && r.l >= wa.l && r.t >= wa.t && r.r <= wa.r && r.b <= wa.b, {dpi: dpi, client: c.w "x" c.h, window: RectStr(r)})
     rws := Rows()
     exp := StrSplit(EXPECT, "`n", "`r")
-    Check("list: 43 rows", rws.Length = 43 && exp.Length = 43, {rows: rws.Length})
+    Check("list: 44 rows", rws.Length = 44 && exp.Length = 44, {rows: rws.Length})
     bad := ""
     for i, line in exp {
         e := StrSplit(line, "~")
@@ -774,12 +775,14 @@ PartModifier() {
     for r in rws {
         if r.id = "modifier"
             ok := r.text = "Ctrl+Alt+Shift" && r.key = "^!+" && r.state = "changed"
+        else if r.id = "clipboard"
+            ok := r.text = "Win+V" && r.state = ""
         else
             ok := InStr(r.text, "Ctrl+Alt+Shift+") = 1 && r.state = ""
         if !ok
             bad .= r.id ": " r.text " " r.state "; "
     }
-    Check("modifier: every row moves to Ctrl+Alt+Shift, no finding", bad = "" && rws.Length = 43, {bad: bad})
+    Check("modifier: every shared row moves to Ctrl+Alt+Shift, no finding", bad = "" && rws.Length = 44, {bad: bad})
     Check("modifier: summary '1 changed'", F(View(), "summary") = "1 changed", {summary: F(View(), "summary")})
     mark := MarkLog(), t0 := QPC()
     Down("Ctrl"), Sleep(40), Tap("Enter"), Up("Ctrl")
@@ -1132,7 +1135,7 @@ PartBom() {
     for r in rws
         n += r.editable
     v := View()
-    Check("bom: a file with a byte order mark is read: 43 rows, every one editable, no banner", rws.Length = 43 && n = 43 && F(v, "banner") = ""
+    Check("bom: a file with a byte order mark is read: 44 rows, every one editable, no banner", rws.Length = 44 && n = 44 && F(v, "banner") = ""
         , {rows: rws.Length, editable: n, banner: F(v, "banner")})
     ApplyLeftQ(&pid, &mark, &t0)
     ms := WaitRestart(pid, mark, t0)

@@ -29,6 +29,7 @@
 #Include ..\lib\shortcut-editor.ahk
 #Include ..\lib\script-keyboard.ahk
 #Include ..\lib\update.ahk
+#Include ..\lib\clipboard-history.ahk
 #Include ..\hotkeys.ahk
 #Include ..\keyboard-keys.ahk
 #Include ..\script-keys.ahk

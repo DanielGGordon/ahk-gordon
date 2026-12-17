@@ -9,9 +9,9 @@
 ;
 ; keyboard-keys.ahk is included as main.ahk includes it (its 35 keys bound at load, in Shortcut.Keyboard).
 ;
-;   read      E1  the shipped file: 43 rows, every one editable, every key its default, no finding
+;   read      E1  the shipped file: 44 rows, every one editable, every key its default, no finding
 ;   write     E2 E3 E4  unchanged model -> the same text (LF, CRLF, mixed, byte order mark, no final newline);
-;             one change -> one line, aligned as section 4.8 says, and back again -> the input; 43 changes at
+;             one change -> one line, aligned as section 4.8 says, and back again -> the input; 44 changes at
 ;             once read back as pending
 ;   shapes    E5  hand-edited shapes: the read-only scope and reason; a write leaves read-only lines alone
 ;   findings  E7  every row of the Windows table found; none for the shipped keys; F1 F2 F3 F4 F6 F7 F8;
@@ -111,7 +111,7 @@ PartRead() {
     for r in m.rows
         if !r.editable || !r.hasDefault || !(r.fileKey == r.default)
             bad .= r.id " "
-    Check("read: 43 rows, editable, every key its default", m.rows.Length = 43 && bad = "" && !m.readOnly, {rows: m.rows.Length, bad: bad})
+    Check("read: 44 rows, editable, every key its default", m.rows.Length = 44 && bad = "" && !m.readOnly, {rows: m.rows.Length, bad: bad})
     seen := Map()
     for r in m.rows
         seen[r.id] := 1
@@ -132,7 +132,7 @@ PartWrite() {
     for name, t in Map("LF", base, "CRLF", StrReplace(base, "`n", "`r`n"), "mixed", RegExReplace(base, "(SnapKeys := \[)`n", "$1`r`n")
         , "BOM", Chr(0xFEFF) base, "no final newline", RTrim(base, "`n")) {
         m := ShortcutEditor.Read(t)
-        Check("write: unchanged model gives the input, " name, ShortcutEditor.Write(m) == t && m.rows.Length = 43)
+        Check("write: unchanged model gives the input, " name, ShortcutEditor.Write(m) == t && m.rows.Length = 44)
     }
     ; section 4.8's table: the action stays in its column; a long key leaves one space; back = the input
     cases := [["PgUp", '    ["PgUp",    SnapLeftHalf],'], ["q", '    ["q",       SnapLeftHalf],'], ["^!q", '    ["^!q",     SnapLeftHalf],']
@@ -146,6 +146,7 @@ PartWrite() {
     }
     ; a single line with a comment, a save row, a row with a comment: one line, the comment's ; in its column
     for c in [["modifier", "^!", 'SnapModifier := "^#!"', 'SnapModifier := "^!"'], ["picker", "^!p", 'SnapPickerKey := "Space"', 'SnapPickerKey := "^!p"']
+        , ["clipboard", "^!v", 'ClipboardHistoryKey := "#v"', 'ClipboardHistoryKey := "^!v"']
         , ["SnapSaveKeys/save/2", "F8", '    ["F6",      "save",     2],', '    ["F8",      "save",     2],']
         , ["SnapKeys/SnapBottomCenterSixth", "x", '    [",",       SnapBottomCenterSixth],', '    ["x",       SnapBottomCenterSixth],']
         , ["SnapSplitKeys/SnapSplitTopBottom", "Numpad1", '    ["1",       SnapSplitTopBottom],', '    ["Numpad1", SnapSplitTopBottom],']] {
@@ -169,7 +170,7 @@ PartWrite() {
     for i, r in m.rows
         if !(m2.rows[i].fileKey == r.key)
             bad .= r.id " "
-    Check("write: 43 changes at once read back as pending, 43 lines differ", bad = "" && DiffCount(base, out) = 43, {bad: bad, lines: DiffCount(base, out)})
+    Check("write: 44 changes at once read back as pending, 44 lines differ", bad = "" && DiffCount(base, out) = 44, {bad: bad, lines: DiffCount(base, out)})
 }
 
 PartShapes() {
@@ -346,7 +347,7 @@ PartShortcut() {
     ; today's hints: the picker's footer and the save tooltip, written out as they were before Shortcut
     old := ""
     for k, v in ShortcutEditor.Defaults
-        if k != "modifier" && Shortcut.Text(Shortcut.Hotkey("^#!", v)) !== "Ctrl+Win+Alt+" (StrLen(v) = 1 ? StrUpper(v) : v)
+        if k != "modifier" && Shortcut.Text(Shortcut.Hotkey("^#!", v)) !== (k = "clipboard" ? "Win+V" : "Ctrl+Win+Alt+" (StrLen(v) = 1 ? StrUpper(v) : v))
             old .= k " "
     Check("shortcut: Text gives today's hint for every default", old = "", {bad: old})
 }
@@ -364,8 +365,8 @@ PartFiles() {
         text := ShortcutEditor._Decode(b), m := ShortcutEditor.Read(text), n := 0
         for r in m.rows
             n += r.editable
-        Check("files: it decodes and encodes back to the same bytes; 43 rows, every one editable"
-            , ShortcutEditor._SameBytes(ShortcutEditor._Encode(text), b) && m.rows.Length = 43 && n = 43, {rows: m.rows.Length, editable: n})
+        Check("files: it decodes and encodes back to the same bytes; 44 rows, every one editable"
+            , ShortcutEditor._SameBytes(ShortcutEditor._Encode(text), b) && m.rows.Length = 44 && n = 44, {rows: m.rows.Length, editable: n})
         ; the backup of a read-only hotkeys.ahk, twice
         FileSetAttrib("+R", path)
         ok1 := false, ok2 := false, err := ""
@@ -420,8 +421,8 @@ PartCrossCheck() {
                 Shortcut.Register(hk)
         }
         d := ShortcutEditor._CrossCheck(m)
-        Check("crosscheck: hotkeys.ahk's 42 shortcuts registered (43 rows less the modifier), keyboard-keys.ahk's 35 bound: 0 differences"
-            , d.n = 0 && Shortcut.Bound.Length = 42 && Shortcut.Keyboard.Count = 35, {differ: d.n, which: d.which, bound: Shortcut.Bound.Length})
+        Check("crosscheck: hotkeys.ahk's 43 shortcuts registered (44 rows less the modifier), keyboard-keys.ahk's 35 bound: 0 differences"
+            , d.n = 0 && Shortcut.Bound.Length = 43 && Shortcut.Keyboard.Count = 35, {differ: d.n, which: d.which, bound: Shortcut.Bound.Length})
         Shortcut.Register("^!+F13")
         d := ShortcutEditor._CrossCheck(m)
         Check("crosscheck: control: a keyboard key registered like a hotkeys.ahk shortcut is 1 difference", d.n = 1, {differ: d.n, which: d.which})
