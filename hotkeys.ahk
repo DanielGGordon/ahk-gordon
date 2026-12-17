@@ -80,6 +80,15 @@ SnapSaveKeys := [
 ]
 SnapSaveBind(SnapModifier, SnapSaveKeys)
 
+; ---- clipboard history ------------------------------------------------------
+ClipboardHistory.Limit := 25          ; pins count toward this limit, but are never evicted
+ClipboardHistory.MaxBytes := 4 * 1024 * 1024
+ClipboardHistory.ImageBytes := 48 * 1024 * 1024    ; room for a full 4K screenshot
+ClipboardHistory.TotalBytes := 160 * 1024 * 1024
+ClipboardHistoryKey := "#v"           ; Win+V, independent of the snap modifier
+ClipboardHistory.Start(Shortcut.Hotkey(SnapModifier, ClipboardHistoryKey))
+Shortcut.Register(ClipboardHistory.Key)
+
 ; ---- shortcut editor ----------------------------------------------------------
 ; A window that lists every key of this file and changes them: it rewrites the quoted keys here and restarts
 ; the script (docs/shortcut-editor-design.md). Also in the tray menu: "Edit shortcuts...".

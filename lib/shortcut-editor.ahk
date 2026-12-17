@@ -43,7 +43,7 @@ class ShortcutEditor {
 
     ; ---------------------------------------------------------------- the defaults (section 4.4)
     static Defaults := Map(
-        "modifier", "^#!", "picker", "Space", "editor", "s",
+        "modifier", "^#!", "picker", "Space", "clipboard", "#v", "editor", "s",
         "SnapKeys/SnapLeftHalf", "Left", "SnapKeys/SnapRightHalf", "Right", "SnapKeys/SnapTopHalf", "Up",
         "SnapKeys/SnapBottomHalf", "Down", "SnapKeys/SnapTopLeftQuarter", "u", "SnapKeys/SnapTopRightQuarter", "i",
         "SnapKeys/SnapBottomLeftQuarter", "j", "SnapKeys/SnapBottomRightQuarter", "k", "SnapKeys/SnapLeftThird", "d",
@@ -118,7 +118,7 @@ class ShortcutEditor {
         "light", {listBg: 0xFFFFFF, warn: 0x9D5D00, danger: 0xC42B1C, scroll: 0x8C8C8C},
         "dark", {listBg: 0x0F0F0F, warn: 0xFCE100, danger: 0xFF99A4, scroll: 0x7A7A7A})
 
-    static GroupNames := ["Shared modifier", "Snapping", "Layouts", "Layout picker", "Saved arrangements", "Shortcut editor"]
+    static GroupNames := ["Shared modifier", "Snapping", "Layouts", "Layout picker", "Saved arrangements", "Clipboard history", "Shortcut editor"]
 
     ; ---------------------------------------------------------------- internal
     static _gui := 0, _dc := 0, _bmp := 0, _bmpOld := 0, _fontOld := 0, _f := "", _fontDpi := 0, _bmpW := 0, _bmpH := 0
@@ -316,6 +316,7 @@ class ShortcutEditor {
         static RX := Map(
             "modifier", 'i)^(\s*SnapModifier\s*:=\s*")([\^#!+]*)(")' EOLC '$',
             "picker", 'i)^(\s*SnapPickerKey\s*:=\s*")(' KEY ')(")' EOLC '$',
+            "clipboard", 'i)^(\s*ClipboardHistoryKey\s*:=\s*")(' KEY ')(")' EOLC '$',
             "editor", 'i)^(\s*ShortcutEditorKey\s*:=\s*")(' KEY ')(")' EOLC '$',
             "start", 'i)^\s*(SnapKeys|SnapSplitKeys|SnapSaveKeys)\s*:=\s*\[' EOLC '$',
             "row", 'i)^(\s*\[\s*")(' KEY ')(")(\s*,\s*)([A-Za-z_]\w*|"[^"``]*")(\s*\]\s*,?)' EOLC '$',
@@ -327,17 +328,22 @@ class ShortcutEditor {
             "SnapSplitKeys", 'i)^\s*SnapSplitBind\(\s*SnapModifier\s*,\s*SnapSplitKeys\s*\)' EOLC '$',
             "SnapSaveKeys", 'i)^\s*SnapSaveBind\(\s*SnapModifier\s*,\s*SnapSaveKeys\s*\)' EOLC '$',
             "picker", 'i)^\s*SnapPickerBind\(\s*SnapModifier\s*,\s*SnapPickerKey\s*(?:,\s*SnapKeys\s*)?\)' EOLC '$',
+            "clipboard", 'i)^\s*ClipboardHistory\.Start\(\s*Shortcut\.Hotkey\(\s*SnapModifier\s*,\s*ClipboardHistoryKey\s*\)\s*\)' EOLC '$',
             "editor", 'i)^\s*ShortcutEditorBind\(\s*SnapModifier\s*,\s*ShortcutEditorKey\s*(?:,\s*A_LineFile\s*)?\)' EOLC '$')
         static TABLES := ["SnapKeys", "SnapSplitKeys", "SnapSaveKeys"]
         static GROUP := Map("SnapKeys", 2, "SnapSplitKeys", 3, "SnapSaveKeys", 5)
 
         m := {rows: [], readOnly: false, why: "", lines: StrSplit(text, "`n"), tableCol: Map(), ok: true}
-        singles := Map("modifier", [], "picker", [], "editor", [])
-        assigns := Map("modifier", [], "picker", [], "editor", [])         ; other assignments of the three names
+        static SINGLE := Map("modifier", {var: "SnapModifier", label: "Modifier, held with every key", group: 1},
+            "picker", {var: "SnapPickerKey", label: "Open the layout picker", group: 4},
+            "clipboard", {var: "ClipboardHistoryKey", label: "Open clipboard history", group: 6},
+            "editor", {var: "ShortcutEditorKey", label: "Open this window", group: 7})
+        singles := Map(), assigns := Map()
         starts := Map(), ends := Map(), binds := Map(), refs := Map(), badBind := Map()
         for t in TABLES
             starts[t] := [], binds[t] := [], refs[t] := [], badBind[t] := []
-        binds["picker"] := [], binds["editor"] := []
+        for name in SINGLE
+            singles[name] := [], assigns[name] := [], binds[name] := [], badBind[name] := []
         tbl := "", inBlock := false, tableRows := Map()
         for i, raw in m.lines {
             L := SubStr(raw, -1) = "`r" ? SubStr(raw, 1, -1) : raw
@@ -374,18 +380,16 @@ class ShortcutEditor {
                 tableRows[tbl].Push(r)
                 continue
             }
-            if RegExMatch(L, RX["modifier"], &x) {
-                singles["modifier"].Push(this._Row("", "modifier", "Modifier, held with every key", i, x, "modifier"))
-                continue
+            matched := false
+            for name, spec in SINGLE {
+                if RegExMatch(L, RX[name], &x) {
+                    singles[name].Push(this._Row("", name, spec.label, i, x, name = "modifier" ? "modifier" : "key"))
+                    matched := true
+                    break
+                }
             }
-            if RegExMatch(L, RX["picker"], &x) {
-                singles["picker"].Push(this._Row("", "picker", "Open the layout picker", i, x))
+            if matched
                 continue
-            }
-            if RegExMatch(L, RX["editor"], &x) {
-                singles["editor"].Push(this._Row("", "editor", "Open this window", i, x))
-                continue
-            }
             if RegExMatch(L, RX["start"], &x) {
                 name := this._TableName(x[1])
                 starts[name].Push(i)
@@ -409,11 +413,13 @@ class ShortcutEditor {
             for t in TABLES
                 if RegExMatch(code, "i)(?<![\w.])" t "(?!\w)")
                     (RegExMatch(code, "i)Bind\w*\(") ? badBind[t] : refs[t]).Push(i)
-            for name, v in Map("modifier", "SnapModifier", "picker", "SnapPickerKey", "editor", "ShortcutEditorKey")
-                if RegExMatch(code, "i)^\s*" v "\s*:=")
+            for name, spec in SINGLE
+                if RegExMatch(code, "i)^\s*" spec.var "\s*:=")
                     assigns[name].Push(i)
             if RegExMatch(code, "i)(?<![\w.])SnapPickerBind\(")
                 badBind["picker"] := [i]
+            if RegExMatch(code, "i)(?<![\w.])ClipboardHistory\.Start\(")
+                badBind["clipboard"] := [i]
             if RegExMatch(code, "i)(?<![\w.])ShortcutEditorBind\(")
                 badBind["editor"] := [i]
         }
@@ -447,23 +453,23 @@ class ShortcutEditor {
                 m.tableCol[t] := cnt
             }
         }
-        ; the three single lines
+        ; individual settings
         mods := ""
-        for name in ["modifier", "picker", "editor"] {
+        for name, spec in SINGLE {
             list := singles[name]
             if !list.Length && !assigns[name].Length
                 continue
             r := list.Length ? list[1] : {kind: name = "modifier" ? "modifier" : "key", table: "", id: name, line: assigns[name][1], off: 0, len: 0
                 , fileKey: "", key: "", editable: false, actCol: 0
-                , label: name = "modifier" ? "Modifier, held with every key" : name = "picker" ? "Open the layout picker" : "Open this window"}
-            r.group := name = "modifier" ? 1 : name = "picker" ? 4 : 6
+                , label: spec.label}
+            r.group := spec.group
             why := ""
             if list.Length > 1
-                why := (name = "modifier" ? "SnapModifier" : name = "picker" ? "SnapPickerKey" : "ShortcutEditorKey") " is assigned twice (line " list[2].line ")"
+                why := spec.var " is assigned twice (line " list[2].line ")"
             else if assigns[name].Length
-                why := (name = "modifier" ? "SnapModifier" : name = "picker" ? "SnapPickerKey" : "ShortcutEditorKey") " is written in a form the editor does not know (line " assigns[name][1] ")"
+                why := spec.var " is written in a form the editor does not know (line " assigns[name][1] ")"
             else if name != "modifier" && binds[name].Length != 1
-                why := (name = "picker" ? "SnapPickerKey" : "ShortcutEditorKey") " is not bound with SnapModifier" (badBind[name].Length ? " (line " badBind[name][1] ")" : "")
+                why := spec.var " is not bound with SnapModifier" (badBind[name].Length ? " (line " badBind[name][1] ")" : "")
             if why != ""
                 r.editable := false, r.why := why
             if name = "modifier" {
@@ -477,7 +483,7 @@ class ShortcutEditor {
             m.readOnly := true, m.why := "SnapModifier was not found in hotkeys.ahk."
         ; order: by group, then by line
         sorted := []
-        loop 6 {
+        loop this.GroupNames.Length {
             gi := A_Index
             for r in m.rows
                 if r.group = gi
@@ -694,7 +700,7 @@ class ShortcutEditor {
                 list.Push({id: "F2", kind: "block", text: "Win+L always locks the PC. Windows does not let a program take it."})
             if InStr(mods, "^") && InStr(mods, "!") && (kid = Shortcut.KeyId("Delete") || kid = Shortcut.KeyId("NumpadDel"))
                 list.Push({id: "F3", kind: "block", text: "Ctrl+Alt+Delete always opens Windows' security screen."})
-            if win.Has(id)
+            if win.Has(id) && !(r.id = "clipboard" && id = Shortcut.Id("#v"))
                 list.Push({id: "F5", kind: "warn", text: "Windows uses " X ": " win[id] ". This shortcut would take its place."})
             if mods = "^#!+"
                 list.Push({id: "F6", kind: "warn", text: "Ctrl+Win+Alt+Shift is the Office key: pressing those four opens Copilot or an Office program."})

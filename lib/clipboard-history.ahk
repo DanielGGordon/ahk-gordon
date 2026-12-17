@@ -1,0 +1,569 @@
+#Requires AutoHotkey v2.0
+; Standalone AutoHotkey v2 clipboard history. Double-click this file to use Win+V.
+; When included, the caller chooses the shortcut and starts capture.
+if A_LineFile = A_ScriptFullPath
+    ClipboardHistory.Start("#v")
+
+class ClipboardHistory {
+    static Limit := 25, MaxBytes := 4 * 1024 * 1024
+    static ImageBytes := 48 * 1024 * 1024, TotalBytes := 160 * 1024 * 1024
+    static PinDir := EnvGet("LOCALAPPDATA") "\ahk-gordon\pins"
+    static Items := [], Paused := false, Sequence := 0
+    static Loading := true, Pending := 0
+    static Panel := 0, Target := 0, Rows := [], Matches := [], Cur := 1, Top := 1
+
+    static Start(hk) {
+        ; Use the keyboard hook so the shell never receives its reserved Win+V.
+        this.Key := hk
+        Hotkey((SubStr(hk, 1, 1) = "$" ? "" : "$") hk, (*) => ClipboardHistory.Toggle())
+        this.Sequence := this.Seq()
+        A_TrayMenu.Insert("1&", "Pause clipboard history", (*) => ClipboardHistory.PauseCapture())
+        ; Large pins can take a moment to decrypt. Finish installing the other
+        ; hotkeys first. An early Win+V waits for the loaded list.
+        if FileExist(this.PinDir "\*.pin")
+            SetTimer(ObjBindMethod(this, "FinishStart"), -1)
+        else
+            this.FinishStart()
+    }
+
+    static FinishStart() {
+        this.LoadPins()
+        OnClipboardChange(ObjBindMethod(this, "Changed"))
+        if this.Seq() != this.Sequence
+            this.Changed(1)
+        this.Loading := false
+        if this.Pending && WinActive(this.Pending)
+            this.Toggle()
+        this.Pending := 0
+    }
+
+    static LoadPins() {
+        files := ""
+        loop files this.PinDir "\*.pin", "F"
+            files .= A_LoopFileFullPath Chr(10)
+        failed := false, used := 0
+        for path in StrSplit(Sort(files, "R"), Chr(10)) {
+            if path = "" || this.Items.Length >= this.Limit
+                continue
+            try {
+                if FileGetSize(path) > Max(this.MaxBytes, this.ImageBytes) + 4096
+                    throw Error("Pin too large")
+                clip := ClipboardClip.Unpack(ClipboardClip.Protect(FileRead(path, "RAW"), true))
+                if used + clip.Size > this.TotalBytes
+                    throw Error("Pins exceed memory budget")
+                used += clip.Size
+                clip.File := path
+                this.Items.Push(clip)
+            } catch
+                failed := true
+        }
+        if failed
+            this.Warn("Some saved pins could not be read. Their files were left in place.")
+    }
+
+    static Warn(msg) => TrayTip(msg, "Clipboard history", 2)
+    static Seq() => DllCall("GetClipboardSequenceNumber", "uint")
+
+    static PauseCapture() {
+        this.Paused := !this.Paused
+        this.Sequence := this.Seq()
+        A_TrayMenu.ToggleCheck("Pause clipboard history")
+        if this.Target
+            this.Refresh()
+    }
+
+    static Changed(type, retries := 5) {
+        Critical()
+        if !type || this.Paused || this.Sequence = this.Seq()
+            return
+        if !DllCall("OpenClipboard", "ptr", A_ScriptHwnd) {
+            if retries
+                SetTimer(ObjBindMethod(this, "Changed", type, retries - 1), -30)
+            return
+        }
+        try {
+            clip := ClipboardClip.Read(this.MaxBytes, this.ImageBytes)
+            this.Sequence := this.Seq()
+        } finally DllCall("CloseClipboard")
+        if clip {
+            ; A PNG-only source needs a bitmap fallback for apps such as Paint.
+            if clip.Parts.Has("PNG") && !clip.Parts.Has("Bitmap")
+                try clip.AddBitmap(this.ImageBytes - clip.Size) ; keep the PNG even if conversion fails
+            this.Remember(clip)
+            if this.Target
+                this.Refresh()
+        }
+    }
+
+    ; Promote an exact repeat (including its pin). Never evict a pin.
+    static Remember(clip) {
+        for i, old in this.Items {
+            if old = clip || old.Same(clip) {
+                this.Items.RemoveAt(i)
+                clip := old
+                break
+            }
+        }
+        this.Items.InsertAt(1, clip)
+        used := 0
+        for item in this.Items
+            used += item.Size
+        i := this.Items.Length
+        while i && (this.Items.Length > this.Limit || used > this.TotalBytes) {
+            if !this.Items[i].File
+                used -= this.Items.RemoveAt(i).Size
+            i--
+        }
+    }
+
+    static Toggle() {
+        if this.Loading {
+            this.Pending := this.Pending ? 0 : WinExist("A")
+            return
+        }
+        if this.Target
+            return this.Close()
+        if !(target := WinExist("A"))
+            return
+        CoordMode("Caret", "Screen")
+        monitor := DllCall("MonitorFromWindow", "ptr", target, "uint", 2, "ptr")
+        info := Buffer(40, 0)
+        NumPut("uint", 40, info)
+        DllCall("GetMonitorInfo", "ptr", monitor, "ptr", info)
+        left := NumGet(info, 20, "int"), top := NumGet(info, 24, "int")
+        right := NumGet(info, 28, "int"), bottom := NumGet(info, 32, "int")
+        if !this.Panel
+            this.Build()
+        this.Target := target
+        this.Search.Value := ""
+        this.Cur := this.Top := 1
+        this.Refresh()
+        this.Panel.GetPos(,, &w, &h)
+        if CaretGetPos(&x, &y) && (y + h + 24 <= bottom || y - h >= top)
+            y := y + h + 24 <= bottom ? y + 24 : y - h - 4
+        else
+            x := (left + right - w) // 2, y := (top + bottom - h) // 2
+        this.Panel.Show("x" Max(left, Min(x, right - w)) " y" Max(top, Min(y, bottom - h)))
+        this.Search.Focus()
+        SetTimer(this.WatchFocus, 80)
+    }
+
+    static Close(*) {
+        SetTimer(this.WatchFocus, 0)
+        this.Target := 0
+        this.Panel.Hide()
+        ; Don't retain deleted previews or filter text in hidden controls.
+        this.Matches := []
+        this.Search.Value := ""
+        for row in this.Rows
+            row.body.Text := "", row.pic.Value := ""
+    }
+
+    static Build() {
+        g := this.Panel := Gui("+AlwaysOnTop -Caption +ToolWindow +Border", "Clipboard history")
+        this.WatchFocus := () => WinActive(g.Hwnd) || ClipboardHistory.Close()
+        g.OnEvent("Escape", ObjBindMethod(this, "Close"))
+        g.OnEvent("Close", ObjBindMethod(this, "Close"))
+        g.BackColor := "F3F5F8"
+        g.SetFont("s14 w600 c16243B", "Segoe UI")
+        g.AddText("x16 y12 w176 h29", "Clipboard")
+        g.SetFont("s10 w400 c36526F")
+        this.Count := g.AddText("x190 y18 w100 h22 Right")
+        g.AddButton("x304 y11 w90 h29", "Clear all").OnEvent("Click", ObjBindMethod(this, "Clear"))
+        this.Search := g.AddEdit("x16 y49 w378 h28 -Multi")
+        SendMessage(0x1501, 1, StrPtr("Search clipboard"), this.Search) ; EM_SETCUEBANNER
+        this.Search.OnEvent("Change", (*) => ClipboardHistory.Refresh(1))
+        loop 4 {
+            i := A_Index, y := 87 + (i - 1) * 77
+            bar := g.AddText("x16 y" y " w4 h70")
+            bg := g.AddText("x20 y" y " w374 h70")
+            g.SetFont("s9 w600 c205F94")
+            label := g.AddText("x30 y" (y + 5) " w278 h19 +0x80")
+            g.SetFont("s10 w400 c16243B")
+            body := g.AddText("x30 y" (y + 24) " w278 h40 +0x80")
+            pic := g.AddPicture("x30 y" (y + 5) " w110 h60")
+            pin := g.AddButton("x317 y" (y + 6) " w69 h27")
+            del := g.AddButton("x317 y" (y + 36) " w69 h27", "Delete")
+            for ctrl in [bar, bg, label, body, pic]
+                ctrl.OnEvent("Click", ObjBindMethod(this, "Click", i, "paste"))
+            pin.OnEvent("Click", ObjBindMethod(this, "Click", i, "pin"))
+            del.OnEvent("Click", ObjBindMethod(this, "Click", i, "delete"))
+            this.Rows.Push({bar: bar, bg: bg, label: label, body: body, pic: pic, pin: pin, del: del})
+        }
+        this.Empty := g.AddText("x22 y196 w366 h58 Center")
+        this.Plain := g.AddButton("x16 y399 w175 h30", "Paste as plain text")
+        this.Plain.OnEvent("Click", (*) => ClipboardHistory.Action("plain"))
+        this.PasteButton := g.AddButton("x200 y399 w105 h30", "Paste")
+        this.PasteButton.OnEvent("Click", (*) => ClipboardHistory.Action("paste"))
+        g.AddButton("x314 y399 w80 h30", "Close").OnEvent("Click", ObjBindMethod(this, "Close"))
+        g.SetFont("s9 c50637A")
+        g.AddText("x16 y440 w378 h22 Center", "Enter  Paste     Ctrl+Enter  Plain text     Ctrl+P  Pin     Del  Delete")
+        g.Show("Hide w410 h468")
+        HotIfWinActive("ahk_id " g.Hwnd)
+        try {
+            for key, step in Map("Up", -1, "Down", 1, "WheelUp", -1, "WheelDown", 1,
+                "PgUp", -4, "PgDn", 4, "^Home", -this.Limit, "^End", this.Limit)
+                Hotkey(key, ObjBindMethod(this, "Move", step))
+            for key, action in Map("Enter", "paste", "NumpadEnter", "paste", "^Enter", "plain",
+                "^NumpadEnter", "plain", "^p", "pin", "Delete", "delete")
+                Hotkey(key, ObjBindMethod(this, "Action", action))
+            Hotkey("^+Delete", ObjBindMethod(this, "Clear"))
+        } finally HotIf()
+    }
+
+    static Refresh(cur := 0) {
+        q := this.Search.Value
+        this.Matches := []
+        for clip in this.Items
+            if q = "" || InStr(clip.Text, q) || InStr(clip.Kind, q)
+                this.Matches.Push(clip)
+        this.Empty.Text := q != "" ? "No matching clips." : this.Paused ? "Capture paused in the tray menu." :
+            "Nothing copied yet." Chr(10) "Copy text or an image to see it here."
+        this.Cur := cur ? cur : this.Cur
+        this.Move(0)
+    }
+
+    static Move(step, *) {
+        n := this.Matches.Length
+        this.Cur := Max(1, Min(n, this.Cur + step))
+        this.Top := Max(1, this.Cur - 3, Min(this.Top, this.Cur, n - 3))
+        this.Count.Text := this.Paused ? "Paused" : n ? this.Cur " of " n : ""
+        this.Empty.Visible := !n
+        this.PasteButton.Enabled := !!n
+        this.Plain.Enabled := n && this.Matches[this.Cur].Text != ""
+        for i, row in this.Rows {
+            index := this.Top + i - 1
+            if index > n {
+                for _, ctrl in row.OwnProps()
+                    ctrl.Visible := false
+                row.body.Text := "", row.pic.Value := ""
+                continue
+            }
+            clip := this.Matches[index], selected := index = this.Cur
+            color := selected ? "DDEEFF" : "FFFFFF"
+            row.bar.Opt("+Background" (selected ? "0067BD" : color))
+            for ctrl in [row.bg, row.label, row.body]
+                ctrl.Opt("+Background" color)
+            row.label.Text := clip.Kind (clip.File ? "   •   Pinned" : "")
+            preview := RegExReplace(SubStr(clip.Text, 1, 180), "\s+", " ")
+            row.body.Text := preview != "" ? preview : "Paste " StrLower(clip.Kind)
+            row.pin.Text := clip.File ? "Unpin" : "Pin"
+            thumb := clip.Thumbnail()
+            row.pic.Visible := false
+            row.pic.Value := ""
+            if thumb {
+                b := clip.Parts["Bitmap"]
+                w := NumGet(b, 4, "int"), h := Abs(NumGet(b, 8, "int"))
+                ratio := Min(110 / w, 60 / h)
+                tw := Max(1, Round(w * ratio)), th := Max(1, Round(h * ratio))
+                row.pic.Move(30 + (110 - tw) // 2, 92 + (i - 1) * 77 + (60 - th) // 2, tw, th)
+                row.pic.Value := "HBITMAP:" thumb
+                if preview = ""
+                    row.body.Text := w " × " h
+                row.pic.Visible := true
+            }
+            row.body.Move(thumb ? 150 : 30,, thumb ? 158 : 278)
+            row.label.Move(thumb ? 150 : 30,, thumb ? 158 : 278)
+            for ctrl in [row.bar, row.bg, row.label, row.body, row.pin, row.del]
+                ctrl.Visible := true, ctrl.Redraw()
+        }
+    }
+
+    static Click(i, action, *) {
+        this.Cur := this.Top + i - 1
+        this.Action(action)
+    }
+
+    static Clear(*) {
+        keep := []
+        for clip in this.Items
+            if clip.File
+                keep.Push(clip)
+        this.Items := keep
+        this.Refresh(1)
+        this.Search.Focus()
+    }
+
+    static Action(action, *) {
+        if !this.Target || !this.Matches.Has(this.Cur)
+            return
+        clip := this.Matches[this.Cur]
+        if action = "paste" || action = "plain"
+            return this.Paste(clip, action = "plain")
+        try {
+            if action = "pin" && !clip.File
+                clip.Pin(this.PinDir)
+            else
+                clip.Unpin()
+            if action = "delete" {
+                for i, item in this.Items
+                    if item = clip {
+                        this.Items.RemoveAt(i)
+                        break
+                    }
+            }
+        } catch {
+            this.Warn("Could not update saved pins. Check access to " this.PinDir ".")
+        }
+        this.Refresh()
+        this.Search.Focus()
+    }
+
+    static Paste(clip, plain) {
+        target := this.Target
+        if plain && clip.Text = ""
+            return
+        if !WinActive(this.Panel.Hwnd) || !WinExist(target)
+            return this.Close()
+        this.Close()
+        try {
+            WinActivate(target)
+            if !WinWaitActive(target,, 0.5)
+                return this.Warn("The original window is no longer active.")
+            prev := A_IsCritical
+            Critical()
+            try {
+                A_Clipboard := ClipboardAll(clip.Pack(false, plain, true))
+                this.Sequence := this.Seq()
+                this.Remember(clip)
+            } finally Critical(prev)
+            if WinActive(target)
+                SendInput("^v")
+        } catch {
+            this.Warn("Could not paste into the original window.")
+        }
+    }
+}
+
+; One clip. Keep just the formats we can replay, under stable names. Registered format
+; numbers (HTML, RTF, etc.) can change at the next sign-in. Never render HTML as a page.
+class ClipboardClip {
+    static Formats := Map("Text", 13, "HTML", this.Format("HTML Format"),
+        "RTF", this.Format("Rich Text Format"), "PNG", this.Format("PNG"), "Bitmap", 8) ; CF_UNICODETEXT, CF_DIB
+    static Exclude := this.Format("ExcludeClipboardContentFromMonitorProcessing")
+    static Allow := this.Format("CanIncludeInClipboardHistory")
+    static NoUpload := this.Format("CanUploadToCloudClipboard")
+    static Format(name) => DllCall("RegisterClipboardFormat", "str", name, "uint")
+
+    __New(parts) {
+        this.Parts := parts
+        this.Size := 0
+        for _, data in parts
+            this.Size += data.Size
+        this.File := ""
+        this.Text := parts.Has("Text") ? StrGet(parts["Text"], parts["Text"].Size // 2, "UTF-16") : ""
+        this.Kind := parts.Has("Bitmap") || parts.Has("PNG") ? "Image" : parts.Has("HTML") ? "HTML" : parts.Has("RTF") ? "Rich text" : "Text"
+    }
+
+    ; Called with the clipboard open. Reject over-limit data before allocating a copy.
+    static ReadBytes(id, limit) {
+        h := DllCall("GetClipboardData", "uint", id, "ptr")
+        n := h ? DllCall("GlobalSize", "ptr", h, "uptr") : 0
+        if !n || n > limit || !(p := DllCall("GlobalLock", "ptr", h, "ptr"))
+            return 0
+        try {
+            data := Buffer(n)
+            DllCall("RtlMoveMemory", "ptr", data, "ptr", p, "uptr", n)
+            return data
+        } finally DllCall("GlobalUnlock", "ptr", h)
+    }
+
+    static Available(id) => DllCall("IsClipboardFormatAvailable", "uint", id)
+
+    static Allowed(id) {
+        if !this.Available(id)
+            return true
+        flag := this.ReadBytes(id, 64)
+        return flag && flag.Size >= 4 && NumGet(flag, "uint") = 1
+    }
+
+    static Read(limit, imageLimit) {
+        if this.Available(this.Exclude) || !this.Allowed(this.Allow) || this.Available(15) ; CF_HDROP
+            return 0
+        parts := Map()
+        if this.Available(8) || this.Available(this.Formats["PNG"])
+            limit := imageLimit
+        for name, id in this.Formats {
+            if !this.Available(id)
+                continue
+            data := this.ReadBytes(id, limit)
+            if !data && name = "Bitmap" && parts.Has("PNG")
+                continue
+            if !data
+                return 0
+            parts[name] := data
+            limit -= data.Size
+        }
+        if !parts.Count
+            return 0
+        if !this.Allowed(this.NoUpload)
+            parts["Local"] := Buffer(4, 0)
+        clip := ClipboardClip(parts)
+        return clip.Text = "" && parts.Count = 1 + parts.Has("Local") && parts.Has("Text") ? 0 : clip
+    }
+
+    Same(other) {
+        if this.Parts.Count != other.Parts.Count
+            return false
+        for name, data in this.Parts {
+            if !other.Parts.Has(name) || (b := other.Parts[name]).Size != data.Size
+                return false
+            if DllCall("msvcrt\memcmp", "ptr", data, "ptr", b, "uptr", data.Size, "cdecl int")
+                return false
+        }
+        return true
+    }
+
+    ; Use AHK's ClipboardAll layout (format, byte count, bytes, ..., 0). On disk
+    ; the format is an index into Names, so never reorder this list.
+    static Names := ["Text", "HTML", "RTF", "Bitmap", "Local", "PNG"]
+    Pack(forDisk, plain := false, replay := false) {
+        n := replay ? 16 : 4
+        for name, data in this.Parts
+            if !plain || name = "Text" || name = "Local"
+                n += 8 + data.Size
+        buf := Buffer(n, 0), pos := 0
+        for i, name in ClipboardClip.Names {
+            if !this.Parts.Has(name) || plain && name != "Text" && name != "Local"
+                continue
+            data := this.Parts[name]
+            id := forDisk ? i : name = "Local" ? ClipboardClip.NoUpload : ClipboardClip.Formats[name]
+            NumPut("uint", id, "uint", data.Size, buf, pos)
+            DllCall("RtlMoveMemory", "ptr", buf.Ptr + pos + 8, "ptr", data, "uptr", data.Size)
+            pos += 8 + data.Size
+        }
+        ; Keep replays out of Windows' history and cloud clipboard, even if enabled.
+        if replay {
+            NumPut("uint", ClipboardClip.Exclude, "uint", 4, "uint", 1, buf, pos)
+            pos += 12
+        }
+        return buf
+    }
+
+    static Unpack(buf) {
+        parts := Map(), pos := 0
+        while (id := NumGet(buf, pos, "uint")) {
+            n := NumGet(buf, pos + 4, "uint")
+            if !n || pos + 8 + n > buf.Size - 4
+                throw Error("Invalid clipboard pin")
+            data := Buffer(n)
+            DllCall("RtlMoveMemory", "ptr", data, "ptr", buf.Ptr + pos + 8, "uptr", n)
+            parts[this.Names[id]] := data
+            pos += 8 + n
+        }
+        if pos + 4 != buf.Size || parts.Count <= parts.Has("Local")
+            throw Error("Empty clipboard pin")
+        return ClipboardClip(parts)
+    }
+
+    ; Windows DPAPI, scoped to the current user. DATA_BLOB has pointer-sized alignment.
+    static Protect(data, decrypt := false) {
+        src := Buffer(2 * A_PtrSize, 0), dst := Buffer(src.Size, 0)
+        NumPut("uint", data.Size, src), NumPut("ptr", data.Ptr, src, A_PtrSize)
+        fn := decrypt ? "CryptUnprotectData" : "CryptProtectData"
+        if !DllCall("crypt32\" fn, "ptr", src, "ptr", 0, "ptr", 0, "ptr", 0, "ptr", 0, "uint", 1, "ptr", dst)
+            throw OSError()
+        p := NumGet(dst, A_PtrSize, "ptr")
+        try {
+            out := Buffer(NumGet(dst, "uint"))
+            DllCall("RtlMoveMemory", "ptr", out, "ptr", p, "uptr", out.Size)
+            return out
+        } finally DllCall("LocalFree", "ptr", p)
+    }
+
+    Pin(dir) {
+        DirCreate(dir)
+        path := dir "\" A_NowUTC "-" A_TickCount "-" Random(100000, 999999) ".pin"
+        data := ClipboardClip.Protect(this.Pack(true))
+        try {
+            f := FileOpen(path ".tmp", "w", "UTF-8-RAW")
+            if f.RawWrite(data) != data.Size
+                throw Error("Failed to write clipboard pin")
+            f.Close()
+            FileMove(path ".tmp", path)
+            this.File := path
+        } finally {
+            if IsSet(f)
+                f.Close()
+            if FileExist(path ".tmp")
+                FileDelete(path ".tmp")
+        }
+    }
+
+    Unpin() {
+        if this.File != "" && FileExist(this.File)
+            FileDelete(this.File)
+        this.File := ""
+    }
+
+    ; Decode PNG-only copies after releasing the clipboard. Keep the original
+    ; PNG (including transparency) and add CF_DIB for bitmap-only paste targets.
+    AddBitmap(limit) {
+        png := this.Parts["PNG"]
+        if png.Size < 33 || NumGet(png, "int64") != 0x0A1A0A0D474E5089 || NumGet(png, 12, "uint") != 0x52444849
+            return
+        ; PNG dimensions are big endian.
+        w := h := 0
+        loop 4 {
+            w := (w << 8) | NumGet(png, 15 + A_Index, "uchar")
+            h := (h << 8) | NumGet(png, 19 + A_Index, "uchar")
+        }
+        if !w || !h || w > 32768 || h > 32768 || 40 + w * h * 4 > limit
+            return
+        static token := 0
+        if !token {
+            startup := Buffer(24, 0)
+            NumPut("uint", 1, startup)
+            DllCall("LoadLibrary", "str", "gdiplus", "ptr")
+            if DllCall("gdiplus\GdiplusStartup", "ptr*", &token, "ptr", startup, "ptr", 0)
+                return
+            OnExit((*) => (DllCall("gdiplus\GdiplusShutdown", "ptr", token), 0))
+        }
+        stream := DllCall("shlwapi\SHCreateMemStream", "ptr", png, "uint", png.Size, "ptr")
+        if !stream
+            return
+        image := 0
+        try {
+            if DllCall("gdiplus\GdipCreateBitmapFromStream", "ptr", stream, "ptr*", &image)
+                return
+            dib := Buffer(40 + w * h * 4, 0)
+            NumPut("uint", 40, "int", w, "int", -h, "ushort", 1, "ushort", 32, dib)
+            area := Buffer(16, 0), pixels := Buffer(16 + 2 * A_PtrSize, 0)
+            NumPut("int", w, "int", h, area, 8)
+            NumPut("uint", w, "uint", h, "int", w * 4, "int", 0x26200A, "ptr", dib.Ptr + 40, pixels)
+            ; ImageLockModeRead | UserInputBuf, PixelFormat32bppARGB
+            if DllCall("gdiplus\GdipBitmapLockBits", "ptr", image, "ptr", area, "uint", 5,
+                "int", 0x26200A, "ptr", pixels)
+                return
+            DllCall("gdiplus\GdipBitmapUnlockBits", "ptr", image, "ptr", pixels)
+            this.Parts["Bitmap"] := dib
+            this.Size += dib.Size
+        } finally {
+            if image
+                DllCall("gdiplus\GdipDisposeImage", "ptr", image)
+            ObjRelease(stream)
+        }
+    }
+
+    ; Give GDI a bounded, fresh BITMAPINFO for ordinary 24/32-bit DIBs.
+    ; Other encodings still paste in their original form.
+    Thumbnail() {
+        if !this.Parts.Has("Bitmap") || (b := this.Parts["Bitmap"]).Size < 40
+            return 0
+        off := NumGet(b, "uint"), w := NumGet(b, 4, "int"), h := NumGet(b, 8, "int")
+        bits := NumGet(b, 14, "ushort"), comp := NumGet(b, 16, "uint")
+        if off < 40 || w < 1 || !h || (bits != 24 && bits != 32) || (comp && comp != 3) || NumGet(b, 32, "uint")
+            return 0
+        if comp = 3 && off = 40
+            off += 12
+        stride := ((w * bits + 31) // 32) * 4
+        if (b.Size - off) // stride < Abs(h)
+            return 0
+        info := Buffer(40, 0)
+        NumPut("uint", 40, "int", w, "int", h, "ushort", 1, "ushort", bits, info)
+        dc := DllCall("GetDC", "ptr", 0, "ptr")
+        try return DllCall("gdi32\CreateDIBitmap", "ptr", dc, "ptr", info, "uint", 4,
+            "ptr", b.Ptr + off, "ptr", info, "uint", 0, "ptr")
+        finally DllCall("ReleaseDC", "ptr", 0, "ptr", dc)
+    }
+}

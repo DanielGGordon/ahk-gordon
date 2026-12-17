@@ -26,6 +26,49 @@ QMK keyboard sends for the same snaps (Ctrl+Shift+Alt+F13 and the like), lives i
 `scripts\` with their keys in `script-keys.ahk`, and **Ctrl+Shift+F24** brings this folder up to GitHub's
 `main` and restarts (see *Scripts and the Update key* below).
 
+## Clipboard history
+
+Copy some text or a screenshot, copy something else, then press **Win+V** in the app where you
+want to paste. This opens AutoHotkey's own history. Windows clipboard history can stay off.
+
+- **With the rest of the shortcuts**, run `main.ahk`. Change Win+V in the shortcut editor or edit
+  `ClipboardHistoryKey` in `hotkeys.ahk`. Ctrl+Win+Alt+V still snaps a window.
+- **For clipboard history alone**, copy [`lib/clipboard-history.ahk`](lib/clipboard-history.ahk) to
+  the PC and double-click it with AutoHotkey v2. That single file has no other dependencies.
+  Run just one version at a time. Exit it from the tray to give Win+V back to Windows.
+
+| In the picker | What happens |
+| --- | --- |
+| Type | Filter by text or type. Try `image` to find pictures. |
+| Up, Down, mouse wheel, Page Up, Page Down | Move through the matches. Ctrl+Home and Ctrl+End jump to the ends. |
+| Click a clip or press Enter | Put it back on the clipboard and send Ctrl+V to the original window. |
+| Ctrl+Enter | Paste only the text, when available. |
+| Ctrl+P | Pin or unpin the selected clip. |
+| Delete | Remove the selected clip, including its saved pin if any. |
+| Ctrl+Shift+Delete or Clear all | Remove all unpinned clips, including ones hidden by a search. |
+| Esc, Win+V or clicking away | Close without pasting. |
+
+**Pictures and formatting.** Copies can contain Unicode text, HTML, RTF, bitmaps and PNGs.
+Copy the actual picture or use a screenshot tool. Copying a file in Explorer gives a file list,
+which the script skips. Common 24-bit and 32-bit bitmaps get thumbnails. PNGs retain the
+original bytes and get a bitmap fallback when the decoded image fits. Paste uses the original
+data regardless of thumbnail size. An exact repeat moves to the top.
+
+**Storage and privacy.** History starts when the script starts. It stays in memory until exit or
+reload, except for pins. Pins are encrypted with Windows DPAPI for the current user under
+`%LOCALAPPDATA%\ahk-gordon\pins`. Unpinning removes the saved file. Clearing this list
+leaves the current system clipboard alone. The script has no sync or network calls. It skips
+copies marked private with [Windows' clipboard exclusion flags](https://learn.microsoft.com/en-us/windows/win32/dataxchg/clipboard-formats)
+and marks its own pastes for exclusion. Other copies can include passwords. Use **Pause clipboard
+history** in the tray before copying sensitive data. Windows' own history and cross-device sync
+run independently if enabled. Check those settings separately on a work PC.
+
+**Extending it.** The defaults are 25 items, 4 MiB per text clip, 48 MiB per picture clip and
+160 MiB of clipboard data in total. The oldest unpinned items go first. If pins fill the history,
+unpin or delete one to make room. Change the limits in `hotkeys.ahk` or at the top of the
+standalone class. In the single file, `ClipboardClip.Read` chooses formats, `ClipboardHistory.Remember`
+orders the list, and `Build` and `Action` define the controls and their behavior.
+
 ## Hotkeys
 
 All with **Ctrl+Win+Alt** held. Where the key sits on the keyboard is where the window goes.
@@ -235,7 +278,7 @@ which owns the keys it changes.
 
 ![The list of shortcuts, grouped by feature](docs/screenshots/shortcuts-1-list.png)
 *The list as it opens: the shared modifier first, then the Snapping group. Scrolled down come Layouts,
-Layout picker, Saved arrangements and Shortcut editor: 43 rows in all. The key that differs between rows
+Layout picker, Saved arrangements, Clipboard history and Shortcut editor (44 rows in all). The key that differs between rows
 is drawn bold.*
 
 ![The card while Ctrl and Win are held](docs/screenshots/shortcuts-2-capture.png)
@@ -256,7 +299,7 @@ what it was). One change and no conflict, so Apply is on.*
 Right third's keys, so both are marked `duplicate` and Apply stays off until one of them gets other keys.*
 
 - **What it lists.** Only what `hotkeys.ahk` binds: `SnapModifier`, every row of `SnapKeys`,
-  `SnapSplitKeys` and `SnapSaveKeys`, `SnapPickerKey`, and its own `ShortcutEditorKey`. Not the keyboard
+  `SnapSplitKeys` and `SnapSaveKeys`, `SnapPickerKey`, `ClipboardHistoryKey` and its own `ShortcutEditorKey`. Not the keyboard
   keys of `keyboard-keys.ahk` (edit that file by hand), not other scripts, not other programs.
 - **Pressing the new keys.** The whole shortcut is recorded as you press it, Win included. While the card
   is open the editor has the whole keyboard: no hotkey of this script fires, and Windows does not act on
@@ -509,6 +552,9 @@ Everything runs on the Windows 11 test VM (`winvm`, see `~/.claude/windows-vm.md
 
 ```bash
 winvm up
+winvm lock -- test/vm.sh run clipboard-test.ahk        # formats, privacy, pins, limits, paste
+winvm lock -- test/vm.sh run clipboard-images.ahk      # standalone picture pin, restart, thumbnail and pasted pixels
+winvm lock -- bash -c 'trap "test/vm.sh main-stop" EXIT; test/vm.sh main && test/vm.sh run clipboard-keys.ahk'
 test/run-all.sh                 # the whole plan at 1280x800, 1360x768, 1219x711 (docked bars), 1920x1080 at 150% and 125%
 test/run-all.sh D1              # one display only
 TIMEOUT=900 test/vm.sh run snap-test.ahk 8 display=D1        # one scenario
