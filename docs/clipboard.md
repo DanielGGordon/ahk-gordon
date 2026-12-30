@@ -19,6 +19,38 @@ want to paste. This opens AutoHotkey's own history. Windows clipboard history ca
 
 *Type `image` to find pictures. Press Ctrl+P to pin the selected picture or click **Unpin** to remove its saved copy.*
 
+## Paste several clips at once
+
+Press **Ctrl+B** in the picker to reveal the numbers **1–9**. Press a number or click it to
+paste that many entries from the top of the filtered list. You can cancel with **Esc**.
+Outside this mode, typing a number searches as usual.
+
+![Win+V in combine mode with nine numbered buttons and the newest copies first](screenshots/clipboard-3-batch.png)
+
+*Press 3 to paste the newest three entries as a single block, in the order you copied them.*
+
+If you copy `Check the projector`, then `Print name tags`, then `Share the agenda`, pressing
+**Ctrl+B**, **3** pastes
+
+```text
+Check the projector
+Print name tags
+Share the agenda
+```
+
+The script sends one plain-text paste. It does not press Enter between lines, so it won't
+submit each line separately in chat. If a clip has no text, the picker tells you which one
+and leaves the destination alone. Paste a picture individually with **Enter**.
+
+## Find earlier copies
+
+Each row shows when you copied it, in local time. Copying the same item again refreshes its
+timestamp. Pasting from history keeps the original time. Each opening starts at **Last 12 hours**.
+
+- Choose **All time** to browse every retained entry, including older pins, and type to narrow the list.
+- Choose **On date** and use the calendar to see a particular day. Search and numbered paste both use that view.
+- The time filter only changes what you see. **Clear all** removes all unpinned clips, including hidden ones.
+
 ## Picker shortcuts
 
 | In the picker | What happens |
@@ -27,6 +59,7 @@ want to paste. This opens AutoHotkey's own history. Windows clipboard history ca
 | Up, Down, mouse wheel, Page Up, Page Down | Move through the matches. Ctrl+Home and Ctrl+End jump to the ends. |
 | Click a clip or press Enter | Put it back on the clipboard and send Ctrl+V to the original window. |
 | Ctrl+Enter | Paste only the text, when available. |
+| Ctrl+B, then 1–9 | Combine the newest matching text clips, oldest first. Esc cancels the count selection. |
 | Ctrl+P | Pin or unpin the selected clip. |
 | Delete | Remove the selected clip, including its saved pin if any. |
 | Ctrl+Shift+Delete or Clear all | Remove all unpinned clips, including ones hidden by a search. |
@@ -41,15 +74,15 @@ data regardless of thumbnail size. An exact repeat moves to the top.
 
 **Storage and privacy.** History starts when the script starts. It stays in memory until exit or
 reload, except for pins. Pins are encrypted with Windows DPAPI for the current user under
-`%LOCALAPPDATA%\ahk-gordon\pins`. Unpinning removes the saved file. Clearing this list
+`%LOCALAPPDATA%\ahk-gordon\pins`. The filename includes the UTC copy time. For pins from older versions this is the time they were pinned. Unpinning removes the saved file. Clearing this list
 leaves the current system clipboard alone. The script has no sync or network calls. It skips
 copies marked private with [Windows' clipboard exclusion flags](https://learn.microsoft.com/en-us/windows/win32/dataxchg/clipboard-formats)
 and marks its own pastes for exclusion. Other copies can include passwords. Use **Pause clipboard
 history** in the tray before copying sensitive data. Windows' own history and cross-device sync
 run independently if enabled. Check those settings separately on a work PC.
 
-**Extending it.** The defaults are 25 items, 4 MiB per text clip, 48 MiB per picture clip and
+**Extending it.** The defaults are 500 items, 4 MiB per text clip, 48 MiB per picture clip and
 160 MiB of clipboard data in total. The oldest unpinned items go first. If pins fill the history,
-unpin or delete one to make room. Change the limits in `hotkeys.ahk` or at the top of the
+unpin or delete one to make room. Change `RecentHours` or the limits in `hotkeys.ahk` or at the top of the
 standalone class. In the single file, `ClipboardClip.Read` chooses formats, `ClipboardHistory.Remember`
 orders the list, and `Build` and `Action` define the controls and their behavior.

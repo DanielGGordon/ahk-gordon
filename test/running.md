@@ -14,7 +14,7 @@ They leave the system clipboard and existing pins alone. On a Windows 11 VM at 1
 ```bash
 winvm up
 winvm lock -- test/vm.sh run readme-shots.ahk
-for name in clipboard-1-history clipboard-2-images picker-1-layouts picker-2-sixths; do
+for name in clipboard-1-history clipboard-2-images clipboard-3-batch picker-1-layouts picker-2-sixths; do
     winvm pull "C:/ahk-gordon/out/$name.png" "docs/screenshots/$name.png"
 done
 winvm down
@@ -22,6 +22,15 @@ winvm down
 
 Use the `shots` modes of `editor-keys.ahk` and `save-keys.ahk` for the other panels.
 Inspect each PNG before committing it.
+
+## Browser arrangements
+
+On a disposable desktop with Chrome and Firefox installed, complete first-run setup and close
+both browsers first. Run `winvm lock -- test/vm.sh run browser-pages.ahk`. The test visits
+example.org and example.com, saves the two windows, closes and reopens them and checks a second
+restore for duplicate windows. Pass `chrome` or `firefox` after the script name to test
+two windows of that browser. It uses a temporary arrangement file. The matching and storage
+tests in `save-test.ahk model,file` run without browsers or network access.
 
 ## Test commands
 
@@ -84,10 +93,8 @@ test/vm.sh run picker-test.ahk stop
 The scenarios, their steps, how gap and overlap are measured, and what a seam looks like up close
 are in [`test/README.md`](../test/README.md).
 
-Not covered by any test: Windows 10, more than one monitor and mixed DPI (saved arrangements: the
-monitor rules only with made-up monitor lists; a taskbar on another edge, taskbar overflow and secondary
-taskbars, the display changed between save and restore) (bitmap-shrunk windows are
-tested by lowering the scale under open windows; a real second monitor with a lower scale was not tried), a non-elevated script
-against elevated windows (UAC is off on the VM), Chrome, Firefox, Office, Qt and Java apps, dark theme,
-an auto-hide taskbar, a real (not synthetic) keyboard. Scales above 150% were measured by hand for the
-see-through line only (125% to 300%), not by the test plan.
+The placement suite uses Windows 11 and simulated keystrokes. Multi-monitor layouts and
+mixed DPI use synthetic monitor lists or changes to one display. The suite does not exercise
+a real second monitor, Windows 10, secondary taskbars, overflow, auto-hide, or moving elevated
+windows from a non-elevated script. Office, Qt and Java apps are also outside the suite.
+Scales above 150% were checked manually for the see-through line only.

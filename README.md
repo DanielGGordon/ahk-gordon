@@ -20,8 +20,8 @@ For **clipboard history alone**, [save this single script](https://raw.githubuse
 | Ctrl+Win+Alt+Space | [Pick a window layout](scripts/windows/README.md#layout-picker) |
 | Ctrl+Win+Alt+Arrow | [Snap the active window to half the screen](scripts/windows/README.md#snap-one-window) |
 | Ctrl+Win+Alt+1 through 6 | [Arrange recent windows](scripts/windows/README.md#arrange-several-windows) and press again to rotate them |
-| Ctrl+Win+Alt+F5 / F6 / F7 | [Save an arrangement](scripts/windows/arrangements.md) in slot 1, 2 or 3 |
-| Ctrl+Win+Alt+F1 / F2 / F3 | [Restore an arrangement](scripts/windows/arrangements.md) |
+| Ctrl+Win+Alt+F5 / F6 / F7 | [Save windows and Chrome or Firefox URLs](scripts/windows/arrangements.md#chrome-and-firefox) in slot 1, 2 or 3 |
+| Ctrl+Win+Alt+F1 / F2 / F3 | [Restore an arrangement](scripts/windows/arrangements.md) and reopen missing pages |
 | Ctrl+Win+Alt+S | [Edit shortcuts](scripts/shortcuts/README.md) |
 | Ctrl+Shift+Win+F13 | [Pause Chrome](scripts/PauseChrome.ahk) from any window |
 | Ctrl+Shift+Win+F14 | [Unzip the latest download](scripts/UnzipLatestDownload.ahk) into the open Explorer folder |
@@ -31,10 +31,10 @@ For **clipboard history alone**, [save this single script](https://raw.githubuse
 
 Press **Win+V** where you want to paste. Click a clip or use **↑ / ↓** and **Enter**. **Ctrl+Enter** pastes plain text.
 
-| Browse recent copies | Find and pin a picture |
-| --- | --- |
-| ![Clipboard history showing text, a link and two picture thumbnails](docs/screenshots/clipboard-1-history.png) | ![Clipboard filtered to images with the first picture pinned](docs/screenshots/clipboard-2-images.png) |
-| The newest clip appears first. Select a thumbnail to paste the full picture. | Type `image` to filter the list. **Ctrl+P** pins the selection so it survives **Clear all** and restarts. |
+| Browse recent copies | Find and pin a picture | Paste several lines |
+| --- | --- | --- |
+| ![Win+V showing timestamps, text and picture thumbnails](docs/screenshots/clipboard-1-history.png) | ![Clipboard filtered to images with one picture pinned](docs/screenshots/clipboard-2-images.png) | ![Ctrl+B opens the numbered paste choices](docs/screenshots/clipboard-3-batch.png) |
+| Start with the last 12 hours or show older clips. Select a thumbnail to paste the full picture. | Type `image` to filter. **Ctrl+P** pins the selection across restarts. | Press **Ctrl+B**, then **3** to paste the newest three matching text clips, oldest first, one per line. |
 
 History stays local. Only pins are saved to disk. Windows clipboard history and sync have separate settings.
 [Clipboard shortcuts, limits and privacy](docs/clipboard.md)

@@ -69,6 +69,18 @@ ReadmeShots() {
             throw Error("Expected two images and a saved pin")
         Shot(ch.Panel.Hwnd, "clipboard-2-images")
         ch.Close()
+        ch.Items := []
+        for line in ["Pick a date", "Book the room", "Send invitations", "Confirm speakers", "Draft the agenda",
+            "Collect slides", "Check the projector", "Print name tags", "Share the agenda"]
+            ch.Remember(TextClip(line))
+        WinActivate(target.Hwnd)
+        ch.Toggle()
+        Sleep(180)
+        SendLevel(1)
+        SendEvent("^b")
+        Sleep(180)
+        Shot(ch.Panel.Hwnd, "clipboard-3-batch")
+        ch.Close()
     } finally {
         MouseMove(mx, my, 0)
         if DirExist(dir)

@@ -82,7 +82,8 @@ SnapSaveKeys := [
 SnapSaveBind(SnapModifier, SnapSaveKeys)
 
 ; ---- clipboard history ------------------------------------------------------
-ClipboardHistory.Limit := 25          ; pins count toward this limit, but are never evicted
+ClipboardHistory.Limit := 500         ; pins count toward this limit, but are never evicted
+ClipboardHistory.RecentHours := 12    ; default view, older retained clips are available in All time
 ClipboardHistory.MaxBytes := 4 * 1024 * 1024
 ClipboardHistory.ImageBytes := 48 * 1024 * 1024    ; room for a full 4K screenshot
 ClipboardHistory.TotalBytes := 160 * 1024 * 1024

@@ -5,12 +5,13 @@ if A_LineFile = A_ScriptFullPath
     ClipboardHistory.Start("#v")
 
 class ClipboardHistory {
-    static Limit := 25, MaxBytes := 4 * 1024 * 1024
+    static Limit := 500, RecentHours := 12, MaxBytes := 4 * 1024 * 1024
     static ImageBytes := 48 * 1024 * 1024, TotalBytes := 160 * 1024 * 1024
     static PinDir := EnvGet("LOCALAPPDATA") "\ahk-gordon\pins"
     static Items := [], Paused := false, Sequence := 0
     static Loading := true, Pending := 0
     static Panel := 0, Target := 0, Rows := [], Matches := [], Cur := 1, Top := 1
+    static Combining := false
 
     static Start(hk) {
         ; Use the keyboard hook so the shell never receives its reserved Win+V.
@@ -53,7 +54,10 @@ class ClipboardHistory {
                     throw Error("Pins exceed memory budget")
                 used += clip.Size
                 clip.File := path
-                this.Items.Push(clip)
+                ; Pin names start with a UTC time: when copied, or when pinned in older versions.
+                clip.Time := RegExMatch(path, "\\(\d{14})-[^\\]*$", &m) && IsTime(m[1]) ? m[1]
+                    : DateAdd(FileGetTime(path), DateDiff(A_NowUTC, A_Now, "s"), "s")
+                this.Insert(clip)
             } catch
                 failed := true
         }
@@ -95,16 +99,25 @@ class ClipboardHistory {
         }
     }
 
+    ; Items stay newest first, by copy time.
+    static Insert(clip) {
+        i := 1
+        while i <= this.Items.Length && this.Items[i].Time > clip.Time
+            i++
+        this.Items.InsertAt(i, clip)
+    }
+
     ; Promote an exact repeat (including its pin). Never evict a pin.
     static Remember(clip) {
         for i, old in this.Items {
             if old = clip || old.Same(clip) {
                 this.Items.RemoveAt(i)
+                old.Touch(clip.Time)
                 clip := old
                 break
             }
         }
-        this.Items.InsertAt(1, clip)
+        this.Insert(clip)
         used := 0
         for item in this.Items
             used += item.Size
@@ -136,6 +149,9 @@ class ClipboardHistory {
             this.Build()
         this.Target := target
         this.Search.Value := ""
+        this.Date.Value := A_Now
+        this.Range.Value := 1
+        this.Combining := false
         this.Cur := this.Top := 1
         this.Refresh()
         this.Panel.GetPos(,, &w, &h)
@@ -151,6 +167,7 @@ class ClipboardHistory {
     static Close(*) {
         SetTimer(this.WatchFocus, 0)
         this.Target := 0
+        this.Combining := false
         this.Panel.Hide()
         ; Don't retain deleted previews or filter text in hidden controls.
         this.Matches := []
@@ -159,66 +176,132 @@ class ClipboardHistory {
             row.body.Text := "", row.pic.Value := ""
     }
 
+    static Escape(*) => this.Combining ? this.ToggleCombine() : this.Close()
+
+    ; Plain keys belong to the date and range controls while one of them has focus.
+    static ListKeys() {
+        if !WinActive(this.Panel.Hwnd)
+            return false
+        ctrl := this.Panel.FocusedCtrl
+        return !(ctrl && (ctrl = this.Range || ctrl = this.Date))
+    }
+
+    ; After a dropdown closes, let it finish its own work before moving the focus.
+    static FocusSearch(*) {
+        SetTimer(() => ClipboardHistory.Target && ClipboardHistory.Search.Focus(), -1)
+    }
+
+    static PickDate(*) {
+        this.Range.Value := 2
+        this.Refresh(1)
+    }
+
     static Build() {
         g := this.Panel := Gui("+AlwaysOnTop -Caption +ToolWindow +Border", "Clipboard history")
-        this.WatchFocus := () => WinActive(g.Hwnd) || ClipboardHistory.Close()
-        g.OnEvent("Escape", ObjBindMethod(this, "Close"))
+        ; The calendar can be its own window. GA_ROOTOWNER leads back to the panel.
+        this.WatchFocus := () => DllCall("GetAncestor", "ptr", WinExist("A"), "uint", 3, "ptr") = g.Hwnd
+            || ClipboardHistory.Close()
+        g.OnEvent("Escape", ObjBindMethod(this, "Escape"))
         g.OnEvent("Close", ObjBindMethod(this, "Close"))
         g.BackColor := "F3F5F8"
         g.SetFont("s14 w600 c16243B", "Segoe UI")
         g.AddText("x16 y12 w176 h29", "Clipboard")
         g.SetFont("s10 w400 c36526F")
-        this.Count := g.AddText("x190 y18 w100 h22 Right")
-        g.AddButton("x304 y11 w90 h29", "Clear all").OnEvent("Click", ObjBindMethod(this, "Clear"))
-        this.Search := g.AddEdit("x16 y49 w378 h28 -Multi")
+        this.Count := g.AddText("x230 y18 w154 h22 Right")
+        g.AddButton("x394 y11 w90 h29", "Clear all").OnEvent("Click", ObjBindMethod(this, "Clear"))
+        this.Search := g.AddEdit("x16 y49 w172 h28 -Multi")
         SendMessage(0x1501, 1, StrPtr("Search clipboard"), this.Search) ; EM_SETCUEBANNER
         this.Search.OnEvent("Change", (*) => ClipboardHistory.Refresh(1))
+        this.Range := g.AddDropDownList("x196 y49 w160 Choose1",
+            ["Last " this.RecentHours " hours", "On date", "All time"])
+        this.Range.OnEvent("Change", (*) => ClipboardHistory.Refresh(1))
+        this.Range.OnCommand(8, ObjBindMethod(this, "FocusSearch")) ; CBN_CLOSEUP
+        this.Date := g.AddDateTime("x364 y49 w120 h28", "MMM d, yyyy")
+        this.Date.OnEvent("Change", ObjBindMethod(this, "PickDate"))
+        this.Date.OnNotify(-753, ObjBindMethod(this, "FocusSearch")) ; DTN_CLOSEUP
         loop 4 {
             i := A_Index, y := 87 + (i - 1) * 77
             bar := g.AddText("x16 y" y " w4 h70")
-            bg := g.AddText("x20 y" y " w374 h70")
+            bg := g.AddText("x20 y" y " w464 h70")
             g.SetFont("s9 w600 c205F94")
-            label := g.AddText("x30 y" (y + 5) " w278 h19 +0x80")
+            label := g.AddText("x30 y" (y + 5) " w368 h19 +0x80")
             g.SetFont("s10 w400 c16243B")
-            body := g.AddText("x30 y" (y + 24) " w278 h40 +0x80")
+            body := g.AddText("x30 y" (y + 24) " w368 h40 +0x80")
             pic := g.AddPicture("x30 y" (y + 5) " w110 h60")
-            pin := g.AddButton("x317 y" (y + 6) " w69 h27")
-            del := g.AddButton("x317 y" (y + 36) " w69 h27", "Delete")
+            pin := g.AddButton("x407 y" (y + 6) " w69 h27")
+            del := g.AddButton("x407 y" (y + 36) " w69 h27", "Delete")
             for ctrl in [bar, bg, label, body, pic]
                 ctrl.OnEvent("Click", ObjBindMethod(this, "Click", i, "paste"))
             pin.OnEvent("Click", ObjBindMethod(this, "Click", i, "pin"))
             del.OnEvent("Click", ObjBindMethod(this, "Click", i, "delete"))
             this.Rows.Push({bar: bar, bg: bg, label: label, body: body, pic: pic, pin: pin, del: del})
         }
-        this.Empty := g.AddText("x22 y196 w366 h58 Center")
-        this.Plain := g.AddButton("x16 y399 w175 h30", "Paste as plain text")
+        this.Empty := g.AddText("x22 y196 w456 h58 Center")
+        this.Plain := g.AddButton("x16 y399 w220 h30", "Paste as plain text")
         this.Plain.OnEvent("Click", (*) => ClipboardHistory.Action("plain"))
-        this.PasteButton := g.AddButton("x200 y399 w105 h30", "Paste")
+        this.PasteButton := g.AddButton("x245 y399 w140 h30", "Paste")
         this.PasteButton.OnEvent("Click", (*) => ClipboardHistory.Action("paste"))
-        g.AddButton("x314 y399 w80 h30", "Close").OnEvent("Click", ObjBindMethod(this, "Close"))
+        this.CloseButton := g.AddButton("x394 y399 w90 h30", "Close")
+        this.CloseButton.OnEvent("Click", ObjBindMethod(this, "Close"))
+        ; Ctrl+B swaps that button row for these numbers.
+        this.Digits := []
+        loop 9 {
+            digit := g.AddButton("Hidden x" (16 + (A_Index - 1) * 53) " y399 w44 h30", A_Index)
+            digit.OnEvent("Click", ObjBindMethod(this, "Combine", A_Index))
+            this.Digits.Push(digit)
+        }
         g.SetFont("s9 c50637A")
-        g.AddText("x16 y440 w378 h22 Center", "Enter  Paste     Ctrl+Enter  Plain text     Ctrl+P  Pin     Del  Delete")
-        g.Show("Hide w410 h468")
+        this.Hint := g.AddText("x16 y440 w468 h22 Center")
+        g.Show("Hide w500 h468")
         HotIfWinActive("ahk_id " g.Hwnd)
         try {
-            for key, step in Map("Up", -1, "Down", 1, "WheelUp", -1, "WheelDown", 1,
-                "PgUp", -4, "PgDn", 4, "^Home", -this.Limit, "^End", this.Limit)
+            for key, step in Map("^Home", -this.Limit, "^End", this.Limit)
                 Hotkey(key, ObjBindMethod(this, "Move", step))
-            for key, action in Map("Enter", "paste", "NumpadEnter", "paste", "^Enter", "plain",
-                "^NumpadEnter", "plain", "^p", "pin", "Delete", "delete")
+            for key, action in Map("^Enter", "plain", "^NumpadEnter", "plain", "^p", "pin")
                 Hotkey(key, ObjBindMethod(this, "Action", action))
             Hotkey("^+Delete", ObjBindMethod(this, "Clear"))
+            Hotkey("^b", ObjBindMethod(this, "ToggleCombine"))
+            HotIf((*) => ClipboardHistory.ListKeys())
+            for key, step in Map("Up", -1, "Down", 1, "WheelUp", -1, "WheelDown", 1, "PgUp", -4, "PgDn", 4)
+                Hotkey(key, ObjBindMethod(this, "Move", step))
+            for key, action in Map("Enter", "paste", "NumpadEnter", "paste", "Delete", "delete")
+                Hotkey(key, ObjBindMethod(this, "Action", action))
+            HotIf((*) => ClipboardHistory.Combining && ClipboardHistory.ListKeys())
+            loop 9 {
+                Hotkey(String(A_Index), ObjBindMethod(this, "Combine", A_Index))
+                Hotkey("Numpad" A_Index, ObjBindMethod(this, "Combine", A_Index))
+            }
         } finally HotIf()
     }
 
     static Refresh(cur := 0) {
         q := this.Search.Value
-        this.Matches := []
-        for clip in this.Items
-            if q = "" || InStr(clip.Text, q) || InStr(clip.Kind, q)
+        range := this.Range.Value, day := SubStr(this.Date.Value, 1, 8)
+        since := DateAdd(A_NowUTC, -this.RecentHours, "h")
+        this.Matches := [], outside := 0
+        for clip in this.Items {
+            if q != "" && !InStr(clip.Text, q) && !InStr(clip.Kind, q)
+                continue
+            if range = 3 || (range = 2 ? SubStr(clip.LocalTime(), 1, 8) = day : clip.Time >= since)
                 this.Matches.Push(clip)
-        this.Empty.Text := q != "" ? "No matching clips." : this.Paused ? "Capture paused in the tray menu." :
-            "Nothing copied yet." Chr(10) "Copy text or an image to see it here."
+            else
+                outside++
+        }
+        n := this.Matches.Length
+        if outside
+            this.Empty.Text := (q != "" ? "No matching clips" : "No clips")
+                . (range = 2 ? " on this date." : " in the last " this.RecentHours " hours.") Chr(10)
+                . "Choose All time to see " outside (outside = 1 ? " other clip." : " other clips.")
+        else
+            this.Empty.Text := q != "" ? "No matching clips." : this.Paused ? "Capture paused in the tray menu." :
+                "Nothing copied yet." Chr(10) "Copy text or an image to see it here."
+        this.Hint.Text := this.Combining
+            ? "Press 1–9 to paste that many clips as plain text, oldest first     Esc  Cancel"
+            : "Enter  Paste     Ctrl+Enter  Plain text     Ctrl+B  Combine     Ctrl+P  Pin     Del  Delete"
+        for ctrl in [this.Plain, this.PasteButton, this.CloseButton]
+            ctrl.Visible := !this.Combining
+        for i, ctrl in this.Digits
+            ctrl.Visible := this.Combining, ctrl.Enabled := i <= n
         this.Cur := cur ? cur : this.Cur
         this.Move(0)
     }
@@ -244,7 +327,8 @@ class ClipboardHistory {
             row.bar.Opt("+Background" (selected ? "0067BD" : color))
             for ctrl in [row.bg, row.label, row.body]
                 ctrl.Opt("+Background" color)
-            row.label.Text := clip.Kind (clip.File ? "   •   Pinned" : "")
+            row.label.Text := (this.Combining && index <= 9 ? index ".  " : "") clip.Kind
+                . "  •  " clip.When() (clip.File ? "  •  Pinned" : "")
             preview := RegExReplace(SubStr(clip.Text, 1, 180), "\s+", " ")
             row.body.Text := preview != "" ? preview : "Paste " StrLower(clip.Kind)
             row.pin.Text := clip.File ? "Unpin" : "Pin"
@@ -262,8 +346,8 @@ class ClipboardHistory {
                     row.body.Text := w " × " h
                 row.pic.Visible := true
             }
-            row.body.Move(thumb ? 150 : 30,, thumb ? 158 : 278)
-            row.label.Move(thumb ? 150 : 30,, thumb ? 158 : 278)
+            row.body.Move(thumb ? 150 : 30,, thumb ? 248 : 368)
+            row.label.Move(thumb ? 150 : 30,, thumb ? 248 : 368)
             for ctrl in [row.bar, row.bg, row.label, row.body, row.pin, row.del]
                 ctrl.Visible := true, ctrl.Redraw()
         }
@@ -309,6 +393,43 @@ class ClipboardHistory {
         this.Search.Focus()
     }
 
+    static ToggleCombine(*) {
+        if !this.Target
+            return
+        this.Combining := !this.Combining
+        this.Refresh(this.Combining ? 1 : 0) ; start at the newest clip
+        this.Search.Focus()
+    }
+
+    ; Paste the newest n listed clips as one plain-text clip, oldest first. A single
+    ; paste needs no Enter keys and no guess at when the target has read each clip.
+    static Combine(n, *) {
+        if !this.Target || !this.Combining
+            return
+        this.Search.Focus()
+        count := this.Matches.Length
+        if n > count {
+            this.Hint.Text := "Only " count (count = 1 ? " clip is" : " clips are") " listed. Nothing was pasted."
+            return
+        }
+        text := "", parts := Map()
+        loop n {
+            i := n - A_Index + 1, clip := this.Matches[i]
+            if clip.Text = "" {
+                this.Hint.Text := "Clip " i " (" StrLower(clip.Kind) ") has no text to combine. Nothing was pasted."
+                return
+            }
+            if clip.Parts.Has("Local")
+                parts["Local"] := Buffer(4, 0)
+            text .= (A_Index = 1 ? "" : Chr(13) Chr(10)) RTrim(clip.Text, Chr(13) Chr(10))
+        }
+        data := Buffer(StrPut(text, "UTF-16"))
+        StrPut(text, data, "UTF-16")
+        parts["Text"] := data
+        this.Paste(ClipboardClip(parts), false)
+    }
+
+    ; Pasting keeps the clip's copy time and its place in the list.
     static Paste(clip, plain) {
         target := this.Target
         if plain && clip.Text = ""
@@ -325,7 +446,6 @@ class ClipboardHistory {
             try {
                 A_Clipboard := ClipboardAll(clip.Pack(false, plain, true))
                 this.Sequence := this.Seq()
-                this.Remember(clip)
             } finally Critical(prev)
             if WinActive(target)
                 SendInput("^v")
@@ -351,8 +471,38 @@ class ClipboardClip {
         for _, data in parts
             this.Size += data.Size
         this.File := ""
+        this.Time := A_NowUTC ; when copied
         this.Text := parts.Has("Text") ? StrGet(parts["Text"], parts["Text"].Size // 2, "UTF-16") : ""
         this.Kind := parts.Has("Bitmap") || parts.Has("PNG") ? "Image" : parts.Has("HTML") ? "HTML" : parts.Has("RTF") ? "Rich text" : "Text"
+    }
+
+    ; Use the time zone rules for that date, so daylight saving changes don't shift it.
+    LocalTime() {
+        utc := Buffer(16, 0), out := Buffer(16, 0), t := this.Time
+        NumPut("ushort", Integer(SubStr(t, 1, 4)), "ushort", Integer(SubStr(t, 5, 2)), "ushort", 0,
+            "ushort", Integer(SubStr(t, 7, 2)), "ushort", Integer(SubStr(t, 9, 2)),
+            "ushort", Integer(SubStr(t, 11, 2)), "ushort", Integer(SubStr(t, 13, 2)), utc)
+        if !DllCall("SystemTimeToTzSpecificLocalTime", "ptr", 0, "ptr", utc, "ptr", out)
+            throw OSError()
+        return Format("{:04}{:02}{:02}{:02}{:02}{:02}", NumGet(out, 0, "ushort"), NumGet(out, 2, "ushort"),
+            NumGet(out, 6, "ushort"), NumGet(out, 8, "ushort"), NumGet(out, 10, "ushort"), NumGet(out, 12, "ushort"))
+    }
+
+    When() {
+        t := this.LocalTime(), day := SubStr(t, 1, 8)
+        date := day = SubStr(A_Now, 1, 8) ? "Today" : day = SubStr(DateAdd(A_Now, -1, "d"), 1, 8) ? "Yesterday"
+            : FormatTime(t, SubStr(t, 1, 4) = A_Year ? "MMM d" : "MMM d, yyyy")
+        return date " " FormatTime(t, "Time")
+    }
+
+    ; Copied again. A pin keeps its time in the file name, so rename it to match.
+    Touch(time) {
+        this.Time := time
+        if this.File = ""
+            return
+        path := RegExReplace(this.File, "\\\d{14}(-[^\\]*)$", "\" time "$1")
+        if path != this.File
+            try FileMove(this.File, path), this.File := path
     }
 
     ; Called with the clipboard open. Reject over-limit data before allocating a copy.
@@ -473,7 +623,7 @@ class ClipboardClip {
 
     Pin(dir) {
         DirCreate(dir)
-        path := dir "\" A_NowUTC "-" A_TickCount "-" Random(100000, 999999) ".pin"
+        path := dir "\" this.Time "-" A_TickCount "-" Random(100000, 999999) ".pin"
         data := ClipboardClip.Protect(this.Pack(true))
         try {
             f := FileOpen(path ".tmp", "w", "UTF-8-RAW")
