@@ -26,7 +26,7 @@ F11::Snap.Layout("RightTwoThirds", hwnd)   ; a named layout, for an explicit win
 - Saved arrangements: `#Include scripts\windows\snap-save.ahk`, then `SnapSaveSlot(n)` and `SnapRestoreSlot(n)`;
   `SnapSaveBind(modifier, [[key, "save" | "restore", slot], ...])` binds keys. `SnapSave.File` is the slot
   file, `SnapSave.Notify := false` turns the tooltips off; `SnapSave.Last` holds the latest result (which
-  window went where, matched how).
+  window went where, matched how). Set `SnapSave.BrowserUrls := false` to disable [saved web pages](../scripts/windows/arrangements.md#chrome-and-firefox).
 - `SnapToRect(l, t, w, h, win := "A")` (or `Snap.ToRect(rect, win, {square, activate})`) puts a window's
   visible frame on any rectangle of physical desktop pixels, with the same placement, checks and result as
   a grid cell.

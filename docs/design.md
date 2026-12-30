@@ -649,8 +649,10 @@ ahk-gordon/
                         MonitorInfo, Placement get/set, DWM get/set, QPC, InPhysicalPixels(fn). Reusable.
     snap.ahk            #Include win32.ahk; class Snap (settings, ToCell, tracking, hook, re-check) and
                         the global Snap* wrappers and SnapBindHotkeys
-    snap-picker.ahk     the layout picker (picker-design.md)
     snap-split.ahk      the multi-window layouts, class SnapSplit and SnapSplit* (section 19)
+  scripts/windows/
+    snap-picker.ahk     the layout picker (picker-design.md)
+    snap-save.ahk       saved arrangements (layouts-save-design.md)
   test/
     README.md           how to run everything (exists; extend)
     vm.sh               host helper: sync, run, screenshot (exists). Add: sync main.ahk, hotkeys.ahk and

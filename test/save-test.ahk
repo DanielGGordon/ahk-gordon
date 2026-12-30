@@ -127,6 +127,38 @@ PartModel() {
     got3 := SnapSave.Match([E("a.exe", "x"), E("a.exe", "y"), E("a.exe", "z")], [E("a.exe", "q")])
     Check("L2 more entries than windows: the first entry by tier 3", got3[1].live = 1 && got3[1].how = "app" && !got3[2].live && !got3[3].live)
 
+    ; Page identity takes priority over titles and handles, but only for Chrome and Firefox.
+    Page(exe, url, h := 0) {
+        item := E(exe, "Same title", exe = "chrome.exe" ? "Chrome_WidgetWin_1" : "MozillaWindowClass", "", h, 9)
+        item.url := url
+        return item
+    }
+    a := "https://example.org/Left?q=1&more=2#tab", b := "https://example.org/left?q=1&more=2#tab"
+    gs := SnapSave.Match([Page("chrome.exe", a, 1), Page("chrome.exe", b, 2), Page("firefox.exe", a)]
+        , [Page("chrome.exe", b, 1), Page("firefox.exe", a), Page("chrome.exe", a, 2)])
+    Check("L2 swapped case-sensitive URLs before HWND or title, browser-specific", gs[1].live = 3 && gs[2].live = 1 && gs[3].live = 2)
+    gs := SnapSave.Match([E("chrome.exe", "Same title"), Page("chrome.exe", a), Page("chrome.exe", a)]
+        , [Page("chrome.exe", a), Page("chrome.exe", b)])
+    Check("L2 repeated URL needs a separate window and has priority over title", gs[1].live = 2 && gs[2].live = 1 && !gs[3].live)
+    gs := SnapSave.Match([Page("firefox.exe", a, 55)], [Page("firefox.exe", b, 55)])
+    Check("L2 changed tab never satisfies saved URL", !gs[1].live)
+    SnapSave.BrowserUrls := false
+    gs := SnapSave.Match([Page("firefox.exe", a, 55)], [Page("firefox.exe", b, 55)])
+    SnapSave.BrowserUrls := true
+    Check("L2 URL setting off restores by window", gs[1].how = "hwnd")
+    Check("L2 only web pages in supported browsers", BrowserPages.Valid("http://localhost:9100/test%20one")
+        && !BrowserPages.Page(Page("msedge.exe", a)) && !BrowserPages.Page(Page("cmd.exe", a)))
+    for bad in ["file:///C:/test", "javascript:alert(1)", "about:config", "chrome://settings", 'https://example.org/" --switch'
+        , "https://host/\", "https://name:password@example.org/", "https://site/`n", "https://", "http://site/ spaces"]
+        Check("L2 reject unsafe link " A_Index, !BrowserPages.Valid(bad))
+
+    pages := [Page("chrome.exe", a), Page("chrome.exe", b), Page("chrome.exe", a), Page("firefox.exe", a)]
+    matches := SnapSave.Match(pages, [])
+    first := BrowserPages.Pending(pages, matches, Map(), 100)
+    later := BrowserPages.Pending(pages, matches, Map(1, 100, 4, 100), 5200)
+    Check("L2 one cold launch per browser, then every missing URL despite redirects", first.Length = 2
+        && first[1] = 1 && first[2] = 4 && later.Length = 2 && later[1] = 2 && later[2] = 3)
+
     ; L3: monitors
     M(name, id, primary, mon, work) => {name: name, id: id, primary: primary, mon: mon, work: work, dpi: 96}
     m1 := M("\\.\DISPLAY1", "ID-A", 1, Rc(0, 0, 2560, 1440), Rc(0, 0, 2560, 1392))
@@ -193,6 +225,16 @@ PartFile() {
     for i, t in titles
         ok := ok && back[1].windows[i].title == Trim(t)
     Check("L4 titles with U+200B, e-acute, CJK, =, semicolon, [x] (trailing space trimmed)", ok)
+    page := slots[1].windows[1], page.exe := "firefox.exe", page.class := "MozillaWindowClass"
+    page.url := "https://example.org/Desk?q=1&x=2;z=3#view"
+    secured := SnapSave.Format(slots)
+    Check("L4 URL encrypted on disk and preserved", !InStr(secured, "example.org") && InStr(secured, "page=")
+        && SnapSave.Parse(secured)[1].windows[1].url == page.url)
+    damaged := RegExReplace(secured, "page=[0-9A-F]+", "page=invalid")
+    Check("L4 broken blob still restores position", SnapSave.Parse(damaged)[1].windows[1].url = "")
+    changed := StrReplace(secured, "exe=firefox.exe", "exe=cmd.exe")
+    Check("L4 another exe cannot acquire URL handling", !BrowserPages.Page(SnapSave.Parse(changed)[1].windows[1]))
+
     ; hand edits
     ed := StrReplace(text, "frame=11,21,301,201", "frame=50,60,700,500")
     ed := StrReplace(ed, "[slot 1 window 2]`r`nexe=app2.exe", "[slot 1 window 2]`r`nunknown=1`r`nexe=app2.exe")

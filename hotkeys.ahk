@@ -67,7 +67,8 @@ SnapPickerBind(SnapModifier, SnapPickerKey, SnapKeys)
 
 ; ---- saved arrangements ----------------------------------------------------
 ; Save where every window is (three slots) and bring them all back (docs/layouts-save-design.md).
-; A window that is closed now leaves a spot, filled with the leftmost taskbar window not already placed.
+; Reopen missing active web pages in Chrome and Firefox. Set false for position-only arrangements.
+SnapSave.BrowserUrls := true
 SnapSave.File := A_ScriptDir "\saved-arrangements.ini"    ; the three slots, as text you can read
 SnapSaveKeys := [
     ; key       action      slot

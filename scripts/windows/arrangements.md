@@ -17,6 +17,35 @@ All with **Ctrl+Win+Alt** held.
 
 F4 is left out on purpose, so that a save key is never next to a restore key.
 
+## Chrome and Firefox
+
+1. Open the pages you want in **separate windows**. For example, put your calendar on the left
+   in Chrome and your task list on the right in Firefox. Two windows of the same browser work too.
+2. With the desired tab active in each window, press **Ctrl+Win+Alt+F5**. The save notification
+   includes the number of web pages captured.
+3. Press **Ctrl+Win+Alt+F1** to bring them back. The script reuses windows already showing
+   those exact URLs in the same browser. It opens a new window for each missing page,
+   starting Chrome or Firefox if necessary. Other tabs stay as you left them.
+
+The script reads the active page through Windows accessibility. It never sends copy commands.
+It saves one active HTTP or HTTPS page per window. It skips addresses containing a username
+or password. New windows use the browser's usual profile. The script does not save background
+tabs, cookies or logins.
+
+If Chrome hides the full page details, the script tries the address bar and assumes HTTPS
+when Chrome omits the scheme. Chrome may also hide a `www.` prefix. If you need an exact
+address, save while the page is visible. A window with no readable URL keeps its position only.
+If a page redirects or fails to load, the script may leave its spot empty. Other apps keep the
+usual window matching and taskbar behavior below.
+
+**Privacy.** URLs can include query strings and fragments. Windows encrypts the saved URL for
+your account in the arrangement file and its backup. Window titles remain readable. Treat private
+windows as eligible too. Restoring a URL contacts that site as opening it normally would.
+For positions only, set `SnapSave.BrowserUrls := false` in [hotkeys.ahk](../../hotkeys.ahk)
+and restart. Re-save older slots to add URLs.
+
+## A desktop restore in pictures
+
 ![Six windows arranged, saved with Ctrl+Win+Alt+F5](../../docs/screenshots/arrangement-1-saved.png)
 *Saved: VS Code on the left half, Explorer in the top-right quarter, Character Map, Calculator, Notepad and
 a console floating, Calculator active.*
@@ -37,7 +66,7 @@ gets the next one, Font Viewer. Registry Editor has the focus, as Calculator had
   (exe), title, window class, the taskbar's app id, state, its place in the stacking order, the monitor
   (device name, hardware id, rectangle, work area) and the visible frame in physical pixels; for a
   maximized or minimized window the rectangle it goes back to. Which window was active.
-- **How a window is found again**, best first, each open window used once: the same program and exactly
+- **How other windows are found.** After matching web pages, each open window is used once. The order is the same program and exactly
   the same title (the window it was, if that one still has it); the same window with another title now (it
   was never closed, also after a restart of the script: a browser whose tab changed); the same program and
   the closest title (an editor with another file open: most words in common); the same program. Programs that share an exe, such as Calculator and Settings, are told apart by
@@ -56,8 +85,7 @@ gets the next one, Font Viewer. Registry Editor has the focus, as Calculator had
   window left: the spot stays empty. A button that groups several windows gives them most recently used
   first. The taskbar is read through UI Automation, only when there is a spot to fill.
 - **Not touched:** every window that is not part of the arrangement and not used to fill a spot keeps its
-  place, size and state (it may end up behind the restored windows). Nothing is started: a closed program
-  stays closed.
+  place, size and state (it may end up behind the restored windows). Only Chrome and Firefox can start automatically.
 - **The file.** `saved-arrangements.ini` next to `main.ahk` (git-ignored): plain text you can read and
   edit; a hand edit is picked up at the next key. Each save keeps the previous file as
   `saved-arrangements.ini.bak`, the undo for a save pressed by mistake. Slots survive a restart of the
@@ -68,7 +96,7 @@ gets the next one, Font Viewer. Registry Editor has the focus, as Calculator had
   `Arrangement 3: none of its windows are open`. Holding a key saves or restores once.
 - Square corners come back only for windows that were snapped by this script (square) when saved.
 
-On the test VM a save takes 8 to 30 ms to the file written. A restore of six windows takes 75 to 130 ms from
+For arrangements without saved web pages, on the test VM a save takes 8 to 30 ms to the file written. A restore of six windows takes 75 to 130 ms from
 the key press to the last window on its frame; eight windows with one to maximize, one to minimize and one to
 bring back from minimized 200 to 270 ms; with two spots filled from the taskbar 175 to 180 ms, which includes
 the first taskbar read after the script started (135 to 140 ms; later reads 40 ms). Bringing the windows to

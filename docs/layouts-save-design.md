@@ -8,6 +8,13 @@ of "save where every window is, bring them all back".
 lists what the design stage measured, section 17 what the build changed and measured. Where the two
 disagree, section 17 wins.
 
+**Browser update.** [Chrome and Firefox](../scripts/windows/arrangements.md#chrome-and-firefox)
+extend the original rules below. Version 1 accepts an optional `page=` field containing a
+DPAPI-protected active URL. A restore matches these entries by browser and exact URL before
+any other matching. [browser-pages.ahk](../scripts/windows/browser-pages.ahk) can start those
+browsers and waits for missing pages before placement. Unresolved page slots stay empty.
+The original timing measurements cover arrangements without page launches.
+
 In short:
 
 - **Ctrl+Win+Alt+F5 / F6 / F7** save the windows that are open now into slot 1 / 2 / 3.
@@ -624,10 +631,13 @@ hotkeys.ahk               + the section of section 3
 lib/
   win32.ahk               + Win32.Monitors(), Win32.MonitorOfRect(rect)
   snap.ahk                + Snap.ToRect, SnapToRect, rectangle jobs in Snap.Prestage (section 8)
+scripts/windows/
+  browser-pages.ahk       page capture, protected storage and browser launches
   taskbar.ahk             new: class Taskbar (section 7). #Include win32.ahk. No snapping in it
   snap-save.ahk           new: class SnapSave. #Include snap-split.ahk and taskbar.ahk
 test/
   taskbar-probe.ahk       the design-stage probe (exists)
+  browser-pages.ahk       closed-browser restore and repeated restore
   save-test.ahk           in-process tests: model, file, torect, taskbar (section 13)
   save-keys.ahk           the real hotkeys at a running main.ahk, from another process (section 13)
   vm.sh                   `main` also sets SNAP_SAVE_LOG and SNAP_SAVE_FILE

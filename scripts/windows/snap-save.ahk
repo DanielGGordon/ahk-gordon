@@ -11,15 +11,20 @@
 ; closest title, same program), puts it back pixel for pixel through the snapping library (Snap.ToRect),
 ; in its state and stacking order, and gives the focus back. A saved window that is closed now leaves a
 ; "blank spot", filled with the first window, left to right on the taskbar, that the restore has not used.
+; Chrome and Firefox can also have a protected web page. These match only by browser and URL, and a
+; missing page is opened in a new window instead of taking a taskbar replacement.
 ; "Layout" is taken twice already (Snap.Layouts, the multi-window layouts), so the user-facing word is
 ; "arrangement".
 #Include %A_LineFile%\..\..\..\lib\snap-split.ahk
 #Include %A_LineFile%\..\taskbar.ahk
+#Include %A_LineFile%\..\browser-pages.ahk
 
 class SnapSave {
     ; ---------------------------------------------------------------- settings (set them in hotkeys.ahk)
     static File := ""                 ; "" at Init = env SNAP_SAVE_FILE, else A_ScriptDir "\saved-arrangements.ini"
     static Slots := 3
+    static BrowserUrls := true         ; save the active web page and reopen missing pages on restore
+    static _opening := false
     static Notify := true             ; the tooltip after a save or restore
     static TipMs := 2500
     static LogFile := ""              ; JSON lines, one per press; "" at Init = env SNAP_SAVE_LOG
@@ -68,7 +73,7 @@ class SnapSave {
         this.Init()
         if !IsInteger(slot) || slot < 1 || slot > this.Slots
             throw ValueError("no slot " slot, -1)
-        res := {action: "save", slot: slot, status: "", windows: 0, monitors: 0, replaced: "", ms: 0, file: this.File}
+        res := {action: "save", slot: slot, status: "", pages: 0, windows: 0, monitors: 0, replaced: "", ms: 0, file: this.File}
         prevCritical := A_IsCritical
         Critical("On")
         old := Win32.EnterPhysical()
@@ -101,6 +106,8 @@ class SnapSave {
                 used := Map()
                 for e in wins
                     used[e.monitor] := 1
+                if this.BrowserUrls
+                    res.pages := BrowserPages.Capture(wins)
                 prev := this._slots[slot]
                 res.replaced := IsObject(prev) ? prev.saved : ""
                 this._slots[slot] := {saved: FormatTime(, "yyyy-MM-dd HH:mm:ss"), active: active, monitors: mons, windows: wins}
@@ -181,15 +188,15 @@ class SnapSave {
         this.Init()
         if !IsInteger(slot) || slot < 1 || slot > this.Slots
             throw ValueError("no slot " slot, -1)
-        res := {action: "restore", slot: slot, status: "", ms: 0, taskbar: "not-needed", taskbarMs: 0, matched: 0, filled: 0
+        if this._opening
+            return {action: "restore", slot: slot, status: "opening"}
+        res := {action: "restore", slot: slot, status: "", missingPages: 0, ms: 0, taskbar: "not-needed", taskbarMs: 0, matched: 0, filled: 0
             , empty: 0, stuck: 0, entries: 0, active: 0, focus: "", raised: 0, stages: "", windows: []}
         prevCritical := A_IsCritical
         Critical("On")
         old := Win32.EnterPhysical()
         Snap._MaskMenu()
-        Snap._maskOff := true
         prevNotify := Snap.Notify
-        Snap.Notify := "off"                             ; one summary tooltip for the press, below
         try {
             fg := DllCall("GetForegroundWindow", "ptr")
             if fg && Snap.Resolve != ""
@@ -199,7 +206,20 @@ class SnapSave {
             if !IsObject(A) {
                 res.status := "empty"
             } else {
-                this._Restore(A, res, fg)
+                urls := Map()
+                if this.BrowserUrls && BrowserPages.Any(A.windows) {
+                    ; A cold browser start can take seconds. Let unrelated hotkeys and timers run.
+                    this._opening := true
+                    Critical("Off")
+                    try urls := BrowserPages.Prepare(A.windows)
+                    finally {
+                        Critical("On")
+                        this._opening := false
+                    }
+                }
+                Snap._maskOff := true
+                Snap.Notify := "off"
+                this._Restore(A, res, fg, urls)
             }
         } finally {
             Snap.Notify := prevNotify
@@ -212,7 +232,7 @@ class SnapSave {
         return res
     }
 
-    static _Restore(A, res, fg) {
+    static _Restore(A, res, fg, urls) {
         t0 := Win32.QPC()
         Stage(name) => res.stages .= (res.stages = "" ? "" : " ") name " " Round(Win32.QPC() - t0, 1)
         res.entries := A.windows.Length
@@ -225,8 +245,11 @@ class SnapSave {
         live := []
         h := DllCall("GetTopWindow", "ptr", 0, "ptr")
         while h {
-            if this._Ordinary(h)
-                live.Push(this._Live(h))
+            if this._Ordinary(h) {
+                w := this._Live(h)
+                w.url := urls.Get(h, "")
+                live.Push(w)
+            }
             h := DllCall("GetWindow", "ptr", h, "uint", 2, "ptr")
         }
         Stage("windows")
@@ -253,8 +276,12 @@ class SnapSave {
         ; 6.3 blank spots, filled from the taskbar left to right
         spots := []
         for it in items
-            if !it.hwnd && it.state != "minimized"
-                spots.Push(it)
+            if !it.hwnd {
+                if this.BrowserUrls && BrowserPages.Page(it.e)
+                    res.missingPages++  ; never put an unrelated window into a saved page's spot
+                else if it.state != "minimized"
+                    spots.Push(it)
+            }
         queue := []
         if spots.Length {
             cands := [], ids := Map()
@@ -619,16 +646,36 @@ class SnapSave {
         ; the same window: handle and process id, exe and class (handles are reused)
         Same(e, w) => e.hwnd && w.hwnd = e.hwnd && w.pid = e.pid && e.exe = w.exe && e.class == w.class
         SameTitle(e, w) => SnapSave._SameApp(e, w) && Trim(e.title, " `t") == Trim(w.title, " `t")
+        ; Reserve URL slots before any title or handle matching. Two pages can have the same title.
+        if this.BrowserUrls {
+            for i, e in entries {
+                if !(url := BrowserPages.Page(e))
+                    continue
+                best := 0
+                for j, w in live {
+                    if used.Has(j) || w.exe != e.exe || !(BrowserPages.Page(w) == url)
+                        continue
+                    if !best || Same(e, w)
+                        best := j
+                }
+                out[i] := {live: best, how: "page"}
+                if best
+                    used[best] := 1
+            }
+        }
         ; tier 1a: the same window, and its title unchanged
-        for i, e in entries
+        for i, e in entries {
+            if out[i].how != ""
+                continue
             for j, w in live
                 if !used.Has(j) && Same(e, w) && SameTitle(e, w) {
                     out[i] := {live: j, how: "hwnd"}, used[j] := 1
                     break
                 }
+        }
         ; tier 1b: same app, same title; same class first, then the higher live window
         for i, e in entries {
-            if out[i].live
+            if out[i].how != ""
                 continue
             best := 0
             for j, w in live
@@ -640,7 +687,7 @@ class SnapSave {
         }
         ; tier 1c: the same window with another title now (a browser whose tab changed)
         for i, e in entries {
-            if out[i].live
+            if out[i].how != ""
                 continue
             for j, w in live
                 if !used.Has(j) && Same(e, w) {
@@ -651,7 +698,7 @@ class SnapSave {
         ; tier 2: same app, similar title; pairs best first over all entries at once
         pairs := []
         for i, e in entries {
-            if out[i].live
+            if out[i].how != ""
                 continue
             for j, w in live
                 if !used.Has(j) && this._SameApp(e, w) && (s := this.Similarity(e.title, w.title)) > 0
@@ -661,7 +708,7 @@ class SnapSave {
         ; tier 3: same app; same class first, then the earlier entry, then the higher live window
         pairs := []
         for i, e in entries {
-            if out[i].live
+            if out[i].how != ""
                 continue
             for j, w in live
                 if !used.Has(j) && this._SameApp(e, w)
@@ -757,6 +804,8 @@ class SnapSave {
             for k, e in A.windows {
                 t .= n "[slot " s " window " k "]" n "exe=" e.exe n "title=" RegExReplace(e.title, "[\r\n]", " ") n
                     . "class=" e.class n "app=" e.app n "state=" e.state n "monitor=" e.monitor n
+                if url := BrowserPages.Page(e)
+                    t .= "page=" BrowserPages.Seal(url) n
                 if e.state = "normal"
                     t .= "frame=" this._RectText(e.frame) n (e.square ? "square=1" n : "")
                 else
@@ -829,6 +878,8 @@ class SnapSave {
                     , hwnd: this._Int(kv.Get("hwnd", "0")), pid: this._Int(kv.Get("pid", "0")), slot: n}
                 if e.exe = ""
                     continue
+                if BrowserPages.Supported(e) && kv.Has("page")
+                    e.url := BrowserPages.Unseal(kv["page"])
                 if e.state = "normal" {
                     if !IsObject(e.frame := this._RectParse(kv.Get("frame", "")))
                         continue
@@ -958,17 +1009,21 @@ class SnapSave {
                 case "write-failed": return head " not saved: cannot write " this.File
             }
             s := head " saved: " Win(res.windows) (res.monitors > 1 ? " on " res.monitors " monitors" : "")
+            if res.pages
+                s .= ", " res.pages " web page" (res.pages = 1 ? "" : "s")
             if res.replaced != ""
                 s .= "`nReplaced the one from " SubStr(res.replaced, 1, 16)
             return s
         }
         switch res.status {
             case "empty": return head " is empty" (this.SaveKeys.Has(res.slot) ? ". " this.SaveKeys[res.slot] " saves one" : "")
-            case "none": return head ": none of its windows are open"
+            case "none": return head (res.missingPages ? ": could not restore the saved web pages" : ": none of its windows are open")
         }
         if res.matched = res.entries && !res.stuck
             return head ": all " Win(res.entries) " back in place"
         s := head ": " res.matched " of " Win(res.entries) " back in place"
+        if res.missingPages
+            s .= "`n" res.missingPages " web page" (res.missingPages = 1 ? "" : "s") " could not be restored"
         if res.filled
             s .= "`n" res.filled " empty spot" (res.filled = 1 ? "" : "s") " filled from the taskbar"
         if res.empty
