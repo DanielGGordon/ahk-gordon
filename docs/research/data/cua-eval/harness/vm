@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# vm -- the only computer-use tool the model gets (CUA eval harness). Same for every model.
+#   ./vm screenshot | click X Y [left|right|middle|double] | drag X1 Y1 X2 Y2 | scroll X Y up|down [N]
+#   ./vm key COMBO | type TEXT | wait SECONDS | done "SUMMARY"
+set -uo pipefail
+RUN=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+MAX=60
+AHK='"C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe"'
+ACT="$AHK /ErrorStdOut C:\\ahk-gordon\\eval\\act.ahk"
+TASK=$(cat "$RUN/.task" 2>/dev/null || echo "")
+n=$( [ -f "$RUN/steps.jsonl" ] && wc -l < "$RUN/steps.jsonl" || echo 0 )
+cmd=${1:-help}; shift || true
+log() { python3 -I -c 'import json,sys,time; print(json.dumps({"t":round(time.time(),3),"i":int(sys.argv[1]),"cmd":sys.argv[2],"args":sys.argv[3:-2],"rc":int(sys.argv[-2]),"ms":int(sys.argv[-1])}))' "$((n+1))" "$cmd" "$@" >> "$RUN/steps.jsonl"; }
+if [ "$cmd" = help ] || [ "$cmd" = --help ]; then sed -n '2,4p' "$0"; exit 0; fi
+if [ -f "$RUN/DONE" ]; then echo "The task is already marked done. Stop now."; exit 1; fi
+if [ "$n" -ge "$MAX" ]; then echo "STEP LIMIT REACHED ($MAX ./vm calls). Stop now and run nothing else."; log "$@" 9 0; exit 1; fi
+num() { [[ "$1" =~ ^-?[0-9]+$ ]] || { echo "error: '$1' is not a whole number"; exit 2; }; }
+t0=$(date +%s%3N); rc=0; out=""
+case $cmd in
+  screenshot)
+    mkdir -p "$RUN/shots"; f="$RUN/shots/$(printf '%03d' $((n+1))).png"
+    if winvm screenshot "$f" >/dev/null 2>&1; then out="Saved $f (1280x800; coordinates are screen pixels, origin top-left). Open it with your image viewer tool to see the screen."; else rc=1; out="screenshot failed"; fi ;;
+  click)  num "${1:-x}"; num "${2:-x}"; b=${3:-left}
+          case $b in left|right|middle|double) ;; *) echo "error: button must be left, right, middle or double"; exit 2;; esac
+          out=$(winvm gui --timeout 30 "$ACT click $1 $2 $b" 2>&1) || rc=$? ;;
+  drag)   for a in "${1:-x}" "${2:-x}" "${3:-x}" "${4:-x}"; do num "$a"; done
+          out=$(winvm gui --timeout 30 "$ACT drag $1 $2 $3 $4" 2>&1) || rc=$? ;;
+  scroll) num "${1:-x}"; num "${2:-x}"; d=${3:-down}; c=${4:-3}; num "$c"
+          out=$(winvm gui --timeout 30 "$ACT scroll $1 $2 $d $c" 2>&1) || rc=$? ;;
+  key)    [ -n "${1:-}" ] || { echo "error: give a key combination, e.g. ctrl+win+alt+space"; exit 2; }
+          [[ "$1" =~ ^[A-Za-z0-9+.,-]+$ ]] || { echo "error: key combos use names joined by +, e.g. ctrl+win+alt+left, esc, enter"; exit 2; }
+          out=$(winvm gui --timeout 30 "$ACT key $1" 2>&1) || rc=$? ;;
+  type)   [ -n "${1:-}" ] || { echo "error: give the text to type"; exit 2; }
+          printf '%s' "$*" > "$RUN/.typetext"; txt=$(python3 -I -c 'import sys;print(open(sys.argv[1]).read().replace(chr(34),chr(34)*2))' "$RUN/.typetext")
+          out=$(winvm gui --timeout 30 "$ACT type \"$txt\"" 2>&1) || rc=$? ;;
+  wait)   s=${1:-1}; num "$s"; [ "$s" -gt 10 ] && s=10; sleep "$s"; out="waited ${s}s" ;;
+  done)   printf '%s\n' "$*" > "$RUN/DONE"; out="Marked done. Stop now." ;;
+  *)      echo "error: unknown command '$cmd'. Commands: screenshot, click, drag, scroll, key, type, wait, done"; exit 2 ;;
+esac
+t1=$(date +%s%3N); log "$@" "$rc" "$((t1-t0))"
+# task 4: the unexpected dialog appears right after the model's first action on the desktop
+if [ "$TASK" = t4 ] && [ ! -f "$RUN/.dialog" ] && [[ $cmd =~ ^(click|drag|key|type|scroll)$ ]]; then
+  touch "$RUN/.dialog"; sleep 0.4
+  winvm gui --detach "$AHK C:\\ahk-gordon\\eval\\dialog.ahk" > "$RUN/.dialog" 2>&1
+  sleep 0.8
+fi
+[ -n "$out" ] && echo "$out"
+[ "$rc" = 0 ] && [ "$cmd" != screenshot ] && [ "$cmd" != done ] && [ "$cmd" != wait ] && echo "ok ($cmd). Take a screenshot to check the result."
+exit $rc
