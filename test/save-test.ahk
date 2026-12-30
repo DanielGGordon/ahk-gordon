@@ -1,6 +1,6 @@
 #Requires AutoHotkey v2.0
 #SingleInstance Off
-; save-test.ahk -- in-process tests of lib\snap-save.ahk (docs/layouts-save-design.md section 13).
+; save-test.ahk -- in-process tests of scripts\windows\snap-save.ahk (docs/layouts-save-design.md section 13).
 ;
 ;   test/vm.sh run save-test.ahk model        L1 title similarity, L2 matching, L3 monitors and MapRect: no windows
 ;   test/vm.sh run save-test.ahk file         L4 the file: write three arrangements, read back, hand edits
@@ -12,7 +12,7 @@
 ;
 ; One JSON line per check, a summary line; exit 1 when a check fails.
 #Include lib\winprobe.ahk
-#Include ..\lib\snap-save.ahk
+#Include ..\scripts\windows\snap-save.ahk
 
 FAILS := 0, CHECKS := 0
 parts := []

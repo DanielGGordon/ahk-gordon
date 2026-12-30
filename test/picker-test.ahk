@@ -1,6 +1,6 @@
 #Requires AutoHotkey v2.0
 #SingleInstance Off
-; picker-test.ahk -- in-process tests of the layout picker (lib\snap-picker.ahk, docs/picker-design.md
+; picker-test.ahk -- in-process tests of the layout picker (scripts\windows\snap-picker.ahk, docs/picker-design.md
 ; section 9). Includes the library; compares with test\lib\pickgeo.ahk, which writes the design's geometry,
 ; order and palette out again on its own.
 ;
@@ -21,7 +21,7 @@
 ; Exit code 1 on any failure. One JSON line per check on stdout.
 #Include lib\winprobe.ahk
 #Include lib\pickgeo.ahk
-#Include ..\lib\snap-picker.ahk
+#Include ..\scripts\windows\snap-picker.ahk
 DllCall("winmm\timeBeginPeriod", "uint", 1)
 CoordMode("Mouse", "Screen")
 SetKeyDelay(-1, -1)

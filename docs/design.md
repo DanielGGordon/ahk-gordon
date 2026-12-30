@@ -820,7 +820,7 @@ all of them (`monitor` argument, the tracked-window map).
 Multi-window layouts (one key fills the screen with the last few windows) now exist too: section 19.
 
 The on-screen grid picker that was listed here now exists: **Ctrl+Win+Alt+Space** opens the layout picker,
-`lib/snap-picker.ahk`, specified in [`picker-design.md`](picker-design.md). It adds three things to this
+`scripts/windows/snap-picker.ahk`, specified in [`picker-design.md`](picker-design.md). It adds three things to this
 library: `Snap.GroupRows` / `Snap.Groups` (which layout families the picker shows as their own tiles and
 which as a grid that opens on a second click), and `Snap.Resolve`, a hook in step 3 of `_Place` that lets a
 snap key pressed while the picker's panel is the active window snap the picker's target instead. Its tests:

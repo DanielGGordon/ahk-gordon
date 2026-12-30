@@ -10,7 +10,7 @@
 ; an edit the update would overwrite, or commits of the clone's own, refuse it and change nothing), then
 ; AutoHotkey's /Validate of main.ahk (30 s), then Reload(). Never stash, never reset --hard.
 ;
-; Restart safety (as the shortcut editor's Apply, lib\shortcut-editor.ahk section 8): before Reload() the file
+; Restart safety (as the shortcut editor's Apply, scripts\shortcuts\shortcut-editor.ahk section 8): before Reload() the file
 ; update.last (git-ignored) is written with the old and new commit. The new instance arms a guard at start;
 ; 3 s later, with no error, it deletes update.last and shows "Updated to <sha>". If the new version does not
 ; load (the old instance is still alive 3 s after Reload()), or its start throws or exits, the update is undone
@@ -20,7 +20,7 @@
 ; Tests: with the environment variable AHK_UPDATE_LOG set, every outcome is one JSON line in that file before
 ; any message: {"update":"uptodate"|"updated"|"failed","from":"<sha>","to":"<sha>","reason":"<text>"}.
 ; test/update-test.sh drives it on the VM.
-#Include %A_LineFile%\..\script-keyboard.ahk
+#Include %A_LineFile%\..\..\scripts\shortcuts\script-keyboard.ahk
 
 AhkUpdater.StartCheck()
 
@@ -354,7 +354,7 @@ class AhkUpdater {
     }
 
     ; A child process of this one running AutoHotkey that has no visible window: the new instance, loading.
-    ; (The same test as the shortcut editor's _NewInstanceLoading, lib\shortcut-editor.ahk.)
+    ; (The same test as the shortcut editor's _NewInstanceLoading, scripts\shortcuts\shortcut-editor.ahk.)
     static _NewInstanceLoading() {
         dhw := A_DetectHiddenWindows
         DetectHiddenWindows(false)

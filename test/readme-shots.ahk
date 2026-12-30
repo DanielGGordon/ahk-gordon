@@ -1,0 +1,81 @@
+#Requires AutoHotkey v2.0
+#SingleInstance Off
+; Real windows, sample data only. Do not register for desktop clipboard changes or load personal pins.
+; winvm lock -- test/vm.sh run readme-shots.ahk
+#Include lib\winprobe.ahk
+#Include ..\scripts\windows\snap-picker.ahk
+#Include ..\lib\clipboard-history.ahk
+
+Shot(hwnd, name) {
+    if !WinWaitActive(hwnd,, 2)
+        throw Error("Window did not open",, name)
+    Sleep(350)
+    r := FrameOf(hwnd)
+    if !WinActive(hwnd) || !SaveScreenPng(A_ScriptDir "\..\out\" name ".png", r.l - 24, r.t - 24, r.w + 48, r.h + 48)
+        throw Error("Could not capture " name)
+}
+
+; Use the two real picker screenshots as the clipboard examples.
+PickerClip(target, theme, screen, selection, name) {
+    SnapPicker.Theme := theme
+    if !SnapPicker.Open(target)
+        throw Error("Could not open the layout picker")
+    SnapPicker.SetState(screen, selection, "keys")
+    Shot(SnapPicker.Hwnd, name)
+    r := FrameOf(SnapPicker.Hwnd)
+    image := ScreenGrab(r.l - 24, r.t - 24, r.w + 48, r.h + 48)
+    SnapPicker.Close("esc")
+    dib := Buffer(40 + image.buf.Size, 0)
+    NumPut("uint", 40, "int", image.w, "int", -image.h, "ushort", 1, "ushort", 32, dib)
+    DllCall("RtlMoveMemory", "ptr", dib.Ptr + 40, "ptr", image.buf, "uptr", image.buf.Size)
+    return ClipboardClip(Map("Bitmap", dib))
+}
+
+TextClip(s) {
+    text := Buffer(StrPut(s, "UTF-16"))
+    StrPut(s, text, "UTF-16")
+    return ClipboardClip(Map("Text", text))
+}
+
+ReadmeShots() {
+    DirCreate(A_ScriptDir "\..\out")
+    CoordMode("Mouse", "Screen")
+    MouseGetPos(&mx, &my)
+    MouseMove(10, 10, 0)
+    dir := A_Temp "\ahk-demo-pins-" ProcessExist()
+    try {
+        backdrop := Gui("-Caption +ToolWindow")
+        backdrop.BackColor := "DCE8F5"
+        backdrop.Show("Maximize")
+        target := Gui("+Resize", "Project notes")
+        target.Show("x40 y60 w200 h120")
+        SnapPicker.BuildHints("^#!", [["e", SnapLeftTwoThirds], ["g", SnapRightThird], [",", SnapBottomCenterSixth]])
+        light := PickerClip(target.Hwnd, "light", "first", "layout:LeftTwoThirds", "picker-1-layouts")
+        dark := PickerClip(target.Hwnd, "dark", "grid:Sixths", "cell:2,2", "picker-2-sixths")
+        ch := ClipboardHistory
+        ch.Loading := false
+        ch.PinDir := dir
+        ch.Remember(dark)
+        ch.Remember(TextClip("https://github.com/DanielGGordon/ahk-gordon"))
+        ch.Remember(light)
+        ch.Remember(TextClip("Press Ctrl+Win+Alt+Space to choose a layout."))
+        WinActivate(target.Hwnd)
+        ch.Toggle()
+        Shot(ch.Panel.Hwnd, "clipboard-1-history")
+        ch.Search.Value := "image"
+        ch.Refresh(1)
+        ch.Action("pin")
+        if ch.Matches.Length != 2 || !FileExist(light.File)
+            throw Error("Expected two images and a saved pin")
+        Shot(ch.Panel.Hwnd, "clipboard-2-images")
+        ch.Close()
+    } finally {
+        MouseMove(mx, my, 0)
+        if DirExist(dir)
+            DirDelete(dir, true)
+    }
+}
+try ReadmeShots()
+catch as e
+    ProbeOnError(e, "")
+ExitApp()

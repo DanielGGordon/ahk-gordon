@@ -617,10 +617,10 @@ tiles that changed.
 ## 8. Files and API
 
 ```
-lib/snap-picker.ahk     new. #Include snap.ahk (same folder); class SnapPicker; SnapPickerBind()
+scripts/windows/snap-picker.ahk     new. #Include lib/snap.ahk; class SnapPicker; SnapPickerBind()
 lib/snap.ahk            + GroupRows / Groups (section 3), + Resolve and its two lines in _Place (5.7)
 hotkeys.ahk             + the picker section below
-main.ahk                + #Include lib\snap-picker.ahk after lib\snap.ahk
+main.ahk                + #Include scripts\windows\snap-picker.ahk after lib\snap.ahk
 test/picker-test.ahk    new. In-process harness: includes the library, drives the panel with real input
 test/picker-keys.ahk    new. Separate process against a running main.ahk: the hotkey, clicks, outside timing
 test/pickcheck.py       new. Host side: checks screenshots against this document's geometry and palette
@@ -787,7 +787,7 @@ Each has a default built in; none blocks the build.
 ## 13. What the build measured and changed
 
 Built 2026-11-12 on the test VM (Windows 11 25H2, AutoHotkey v2.0.30, software-rendered DWM). All of this
-is in `lib/snap-picker.ahk`; the evidence is `test/run-all.sh`'s `<display>-picker.jsonl` and the screenshots
+is in `scripts/windows/snap-picker.ahk`; the evidence is `test/run-all.sh`'s `<display>-picker.jsonl` and the screenshots
 next to it.
 
 **The four checks of section 11.**

@@ -16,12 +16,12 @@ if UseUiAccess && !InStr(A_AhkPath, "_UIA") && !A_Args.Length {
 ; of this start throws), so no other line may run before it.
 #Include lib\update.ahk
 #Include lib\snap.ahk
-#Include lib\snap-picker.ahk
+#Include scripts\windows\snap-picker.ahk
 #Include lib\snap-split.ahk
-#Include lib\snap-save.ahk
-#Include lib\snap-keyboard.ahk
-#Include lib\shortcut-editor.ahk
-#Include lib\script-keyboard.ahk
+#Include scripts\windows\snap-save.ahk
+#Include scripts\shortcuts\snap-keyboard.ahk
+#Include scripts\shortcuts\shortcut-editor.ahk
+#Include scripts\shortcuts\script-keyboard.ahk
 #Include lib\clipboard-history.ahk
 #Include hotkeys.ahk
 #Include keyboard-keys.ahk

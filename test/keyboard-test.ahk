@@ -1,6 +1,6 @@
 #Requires AutoHotkey v2.0
 #SingleInstance Off
-; keyboard-test.ahk -- keyboard-keys.ahk and its binder (lib\snap-keyboard.ahk) in process, no window, no key
+; keyboard-test.ahk -- keyboard-keys.ahk and its binder (scripts\shortcuts\snap-keyboard.ahk) in process, no window, no key
 ; pressed. The expected table is written out here again from the design; the file is read as text with the
 ; same grammar Keymap Studio uses, never with the binder's code.
 ;
@@ -21,7 +21,7 @@
 ;           SnapKeyboard.Skipped and named in the message; every bound row is a live hotkey, in
 ;           Shortcut.Keyboard with its action's name and never in Shortcut.Bound
 #Include lib\winprobe.ahk
-#Include ..\lib\snap-keyboard.ahk
+#Include ..\scripts\shortcuts\snap-keyboard.ahk
 #Include ..\keyboard-keys.ahk
 
 FAILS := 0, CHECKS := 0

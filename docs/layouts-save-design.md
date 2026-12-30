@@ -4,7 +4,7 @@ Written 2026-11-18 for stock AutoHotkey v2.0 (v2.0.30 on the test VM), on top of
 ([`design.md`](design.md)) and the multi-window layouts (its section 19). This is the build specification
 of "save where every window is, bring them all back".
 
-**Status: built and tested on the VM** (`lib/snap-save.ahk`, `lib/taskbar.ahk`, `Snap.ToRect`). Section 12
+**Status: built and tested on the VM** (`scripts/windows/snap-save.ahk`, `scripts/windows/taskbar.ahk`, `Snap.ToRect`). Section 12
 lists what the design stage measured, section 17 what the build changed and measured. Where the two
 disagree, section 17 wins.
 
@@ -54,7 +54,7 @@ physical pixels), **rect** (`GetWindowRect`), **work area**. New words:
   Alt+Tab shows on the current virtual desktop, minimized ones included. No tool windows, no owned
   dialogs, not the desktop, the taskbar or the picker panel, no frameless windows.
 
-In the code: `lib/snap-save.ahk`, class `SnapSave`. In the README and the tooltips: "arrangement".
+In the code: `scripts/windows/snap-save.ahk`, class `SnapSave`. In the README and the tooltips: "arrangement".
 
 ## 3. Hotkeys
 
@@ -127,7 +127,7 @@ few lines of parsing, not by `IniRead` / `IniWrite`: those read a UTF-8 file as 
 Unicode: Edge's title on the VM contains U+200B) and rewrite the whole file once per key.
 
 ```ini
-; ahk-gordon saved arrangements (lib\snap-save.ahk). Rectangles are left,top,width,height in physical
+; ahk-gordon saved arrangements (scripts\windows\snap-save.ahk). Rectangles are left,top,width,height in physical
 ; pixels of the whole desktop. You may edit this file; comments are not kept by the next save.
 version=1
 
@@ -467,7 +467,7 @@ be moved" (`busy`). Its entry is not a blank spot: the window exists.
 function. One JSON line per press in `SnapSave.LogFile` (environment variable `SNAP_SAVE_LOG` at `Init`;
 `test/vm.sh main` sets it). The tooltip of section 3.
 
-## 7. Reading the taskbar (`lib/taskbar.ahk`, class `Taskbar`)
+## 7. Reading the taskbar (`scripts/windows/taskbar.ahk`, class `Taskbar`)
 
 Windows 11's taskbar is a XAML island; its buttons are reachable only through UI Automation. Stock
 AutoHotkey v2 can call it with `ComObject` and `ComCall`; no library is needed. The probe
@@ -618,7 +618,7 @@ A save does not move anything; target under 100 ms to the file written.
 ## 11. Files and API
 
 ```
-main.ahk                  + #Include lib\snap-save.ahk (after snap-split.ahk)
+main.ahk                  + #Include scripts\windows\snap-save.ahk (after snap-split.ahk)
 hotkeys.ahk               + the section of section 3
 .gitignore                + /saved-arrangements.ini, /saved-arrangements.ini.bak, .tmp, .bad
 lib/
@@ -712,7 +712,7 @@ They are the calls `lib/snap.ahk` and `lib/snap-split.ahk` already make.
 
 ## 13. Test plan
 
-Everything on the VM through `test/vm.sh`. `save-test.ahk` includes `lib\snap-save.ahk` and calls it in
+Everything on the VM through `test/vm.sh`. `save-test.ahk` includes `scripts\windows\snap-save.ahk` and calls it in
 process. `save-keys.ahk` is a separate process: it presses the real keys at a running `main.ahk`
 (`test/vm.sh main`), reads windows with its own code and reads `main.ahk`'s log and file. Both print JSON
 lines and exit 1 when a criterion fails.

@@ -1,6 +1,6 @@
 #Requires AutoHotkey v2.0
 #SingleInstance Off
-; editor-keys.ahk -- the shortcut editor (lib\shortcut-editor.ahk) through a RUNNING C:\ahk-gordon\main.ahk
+; editor-keys.ahk -- the shortcut editor (scripts\shortcuts\shortcut-editor.ahk) through a RUNNING C:\ahk-gordon\main.ahk
 ; (test/vm.sh main): the real window, opened with the real Ctrl+Win+Alt+S, driven with keys and clicks sent
 ; from this separate process as a keyboard and a mouse send them. Shares no code with lib\: what the window
 ; shows is read from its log (SNAP_EDITOR_LOG: a "model" line with every row, a "view" line after every

@@ -12,7 +12,7 @@
 ; packaged app's), `path` (the button's id is the exe path behind a known-folder GUID), `exe-name`.
 ; With "never combine" the buttons' ids are `Window: 0x<hwnd>` and need no mapping (the probe prints them).
 ;
-; Not the library: lib\taskbar.ahk is written from the design. What this printed on the VM is in the
+; Not the library: scripts\windows\taskbar.ahk is written from the design. What this printed on the VM is in the
 ; design's section 12.
 #Include lib\winprobe.ahk
 

@@ -1,6 +1,6 @@
 #Requires AutoHotkey v2.0
 ; pickgeo.ahk -- what the layout picker should look like, written out again from docs/picker-design.md
-; (sections 2.1 to 2.7), NOT read from lib\snap-picker.ahk: the DIP table, S(), the tile order, the cell
+; (sections 2.1 to 2.7), NOT read from scripts\windows\snap-picker.ahk: the DIP table, S(), the tile order, the cell
 ; arithmetic, the palette, and a painter that draws the expected panel into a bitmap so that a screenshot
 ; can be compared with it pixel for pixel. Used by picker-test.ahk and picker-keys.ahk.
 ; Needs lib\winprobe.ahk (ScreenGrab, MkRect).
