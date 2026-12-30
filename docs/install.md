@@ -19,9 +19,21 @@ Right-click the green AutoHotkey tray icon and choose **Choose scripts**, or sea
 - Saved arrangements can store active Chrome and Firefox URLs in a local file. See [browser privacy](../scripts/windows/arrangements.md#chrome-and-firefox).
 - Win+V has its own [privacy and storage settings](clipboard.md). [ScreenSnappy](../scripts/capture/README.md) keeps a separate local folder of up to 100 PNGs. Turn off startup in any older standalone copies and exit them to avoid duplicate shortcuts.
 
-## Updates and files
+## Update without Git
 
-To update, extract a new ZIP and run its **Install.ahk**. Your previous selections appear automatically. There is no Git or network requirement for the installer.
+Right-click the green ahk-gordon icon by the clock and choose **Check for updates**. If the icon is hidden, look under **^** or open **Run shortcuts** from Start. Close **Choose scripts** before checking.
+
+![Update prompt offering to keep the current version or install the latest scripts](screenshots/update.png)
+
+Choose **Install update** to restart with the latest scripts. **Not now** keeps your current session running. Pin anything important in Win+V before updating. Restarting clears unpinned clips.
+
+- The check downloads the public ZIP from the GitHub `main` branch using Windows' curl and tar. It compares the shipped files locally. There are no scheduled checks, accounts or Git commands. Clipboard contents and settings stay on your PC.
+- Enabled features, shortcut editor changes, saved layouts, pins and your sign-in choice carry over. New features start unchecked. Use **Choose scripts** to add them. Back up any direct edits to files in `lib` or `scripts` because updates replace those files.
+- The installer validates the new configuration before stopping the current one. It keeps the previous copy until the new main script finishes starting. If a selected feature disappears, use the manual installer to review your choices.
+
+**Missing the menu item?** For an older installation, [download a fresh ZIP](https://github.com/DanielGGordon/ahk-gordon/archive/refs/heads/main.zip), extract it, run **Install.ahk** and select **Apply changes** once. The same method works if your PC blocks the download tools. For a standalone script, replace that file manually or use the installer and select only that feature.
+
+## Installed files
 
 The installer copies the available scripts into `%LOCALAPPDATA%\ahk-gordon\shortcuts`, validates your selection and builds a personal `main.ahk`. It loads the selected features and their shared libraries. Unchecked features register no hotkeys. `selection.ini` stores the choices and `hotkeys.ahk` holds enabled settings. Use **Choose scripts** to change the list because the installer regenerates `main.ahk`.
 

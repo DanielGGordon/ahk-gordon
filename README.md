@@ -8,11 +8,14 @@ Windows shortcuts for clipboard history, window layouts and everyday tasks. Ever
 
 1. Install [AutoHotkey v2](https://www.autohotkey.com/), [download the ZIP](https://github.com/DanielGGordon/ahk-gordon/archive/refs/heads/main.zip) and choose **Extract All**.
 2. Double-click [Install.ahk](Install.ahk). Check the features you want and choose **Install and run**.
-3. To change your selection, right-click the tray icon and choose **Choose scripts**.
+3. Right-click the tray icon for **Choose scripts** or **Check for updates**. Neither requires Git.
 
-<img src="docs/screenshots/install.png" width="380" alt="Installer with clipboard history, ScreenSnappy, the layout picker and shortcut editor checked">
+| Choose your shortcuts | Update without Git |
+| --- | --- |
+| ![Installer with clipboard history, ScreenSnappy, the layout picker and shortcut editor checked](docs/screenshots/install.png) | ![Update confirmation showing Not now and Install update](docs/screenshots/update.png) |
+| All choices start unchecked. You can also start your shortcuts at sign-in. | **Check for updates** checks GitHub on demand. **Install update** keeps your choices and restarts your shortcuts. |
 
-*All choices start unchecked. You can also start your shortcuts at sign-in.* [Installation, updates and removal](docs/install.md)
+[Installation, updates and removal](docs/install.md)
 
 For the full Git checkout, run [main.ahk](main.ahk) directly. For a single script, save [clipboard history](https://raw.githubusercontent.com/DanielGGordon/ahk-gordon/main/lib/clipboard-history.ahk) or [ScreenSnappy](https://raw.githubusercontent.com/DanielGGordon/ahk-gordon/main/scripts/capture/ScreenSnappy.ahk). Run one copy of each feature.
 
