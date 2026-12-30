@@ -8,7 +8,7 @@
 
 ![Choose your shortcuts with four features selected](screenshots/install.png)
 
-*Start with just the shortcuts you need. Selecting clipboard history takes over Win+V. Selecting ScreenSnappy takes over Print Screen, Alt+Print Screen and Win+Shift+S.*
+*Features start unchecked. Startup update checks are on by default. Selecting clipboard history takes over Win+V. Selecting ScreenSnappy takes over Print Screen, Alt+Print Screen and Win+Shift+S.*
 
 ## Change your mind
 
@@ -21,13 +21,17 @@ Right-click the green AutoHotkey tray icon and choose **Choose scripts**, or sea
 
 ## Update without Git
 
-Right-click the green ahk-gordon icon by the clock and choose **Check for updates**. If the icon is hidden, look under **^** or open **Run shortcuts** from Start. Close **Choose scripts** before checking.
+Each time your installed shortcuts start, they check GitHub once in the background. If an update is available, Windows shows a notification and the tray icon's tooltip says **Update available**. Your shortcuts keep running until you approve an update. If you're offline or already up to date, the check stays quiet.
+
+To turn off these checks, open **Choose scripts**, clear **Check GitHub for updates at startup** and apply. You can still check manually.
+
+To review an update or check anytime, right-click the green ahk-gordon icon by the clock and choose **Check for updates**. If the icon is hidden, look under **^** or open **Run shortcuts** from Start. Close **Choose scripts** before checking.
 
 ![Update prompt offering to keep the current version or install the latest scripts](screenshots/update.png)
 
 Choose **Install update** to restart with the latest scripts. **Not now** keeps your current session running. Pin anything important in Win+V before updating. Restarting clears unpinned clips.
 
-- The check downloads the public ZIP from the GitHub `main` branch using Windows' curl and tar. It compares the shipped files locally. There are no scheduled checks, accounts or Git commands. Clipboard contents and settings stay on your PC.
+- The checker uses Windows' curl and tar to compare the public GitHub `main` ZIP with the installed files. After a match, startup checks send GitHub the ZIP's version tag so an unchanged archive can be skipped. Manual checks always fetch a fresh ZIP. No account or Git installation is required. Clipboard contents and settings stay on your PC.
 - Enabled features, shortcut editor changes, saved layouts, pins and your sign-in choice carry over. New features start unchecked. Use **Choose scripts** to add them. Back up any direct edits to files in `lib` or `scripts` because updates replace those files.
 - The installer validates the new configuration before stopping the current one. It keeps the previous copy until the new main script finishes starting. If a selected feature disappears, use the manual installer to review your choices.
 

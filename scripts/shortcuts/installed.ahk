@@ -15,4 +15,19 @@ InstalledReady() {
         OnError(InstalledStartError, 0)
         DllCall("SetProp", "ptr", A_ScriptHwnd, "str", "ahk-gordon.ready", "ptr", 1)
     }
+    if IniRead(A_ScriptDir "\selection.ini", "Updates", "CheckAtStartup", "1") = "1"
+        SetTimer(InstalledCheckUpdates, -8000)
+}
+
+InstalledCheckUpdates() {
+    ; Keep the installer free for manual checks and the chooser. The helper runs
+    ; without a tray icon and exits with 42 only for a confirmed difference.
+    try {
+        cmd := '"' A_AhkPath '" /ErrorStdOut "' A_ScriptDir '\scripts\shortcuts\startup-check.ahk"'
+        if RunWait(cmd, A_Temp, "Hide") = 42 {
+            A_IconTip := "ahk-gordon — Update available"
+            TrayTip("Right-click the ahk-gordon tray icon and choose Check for updates to review it.",
+                "ahk-gordon update available", "Iconi")
+        }
+    }
 }

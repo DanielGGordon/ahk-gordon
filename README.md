@@ -13,7 +13,7 @@ Windows shortcuts for clipboard history, window layouts and everyday tasks. Ever
 | Choose your shortcuts | Update without Git |
 | --- | --- |
 | ![Installer with clipboard history, ScreenSnappy, the layout picker and shortcut editor checked](docs/screenshots/install.png) | ![Update confirmation showing Not now and Install update](docs/screenshots/update.png) |
-| All choices start unchecked. You can also start your shortcuts at sign-in. | **Check for updates** checks GitHub on demand. **Install update** keeps your choices and restarts your shortcuts. |
+| Pick the features you want. You can also start them at sign-in. | A tray notification lets you know when an update is available at startup. Choose **Check for updates** to review it, then **Install update** to restart. |
 
 [Installation, updates and removal](docs/install.md)
 
