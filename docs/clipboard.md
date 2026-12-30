@@ -19,6 +19,22 @@ want to paste. This opens AutoHotkey's own history. Windows clipboard history ca
 
 *Type `image` to find pictures. Press Ctrl+P to pin the selected picture or click **Unpin** to remove its saved copy.*
 
+## Read text from pictures
+
+Copy a screenshot of a schedule, open **Win+V** in your notes and type `workshop`. The picture appears even if you never copied that word as text. Select it and press **Ctrl+O** to paste the recognized lines. **Enter** always pastes the original clip.
+
+![Searching for workshop finds the room number in a picture of a conference schedule](screenshots/clipboard-4-ocr.png)
+
+*The preview shows the words Windows found. Check names and numbers before relying on them.*
+
+The script passes image data in memory to the OCR engine built into Windows. It reads pictures one at a time in the background. If a clip already contains text, **Ctrl+O** requests a separate reading of its picture. If you press **Ctrl+O** before recognition finishes, keep the row selected until it pastes. Close the panel to cancel.
+
+Recognition needs an installed Windows OCR language. If reading fails, you can still paste the picture. Try a tighter crop or add language support in Windows and retry **Ctrl+O**. Recognized text stays in memory. On restart, the script reads pinned pictures again.
+
+By default, `ClipboardOcr` skips pictures over 16 million pixels, stops a read after 20 seconds and keeps up to 20,000 characters in whole lines. Tiny lettering and light text on transparent backgrounds can be hard to recognize.
+
+With [ScreenSnappy](../scripts/capture/README.md), finish editing with **Esc** before searching. Intermediate copies are excluded from history. ScreenSnappy keeps its own PNG files separately from Win+V.
+
 ## Paste several clips at once
 
 Press **Ctrl+B** in the picker to reveal the numbers **1–9**. Press a number or click it to
@@ -55,9 +71,10 @@ timestamp. Pasting from history keeps the original time. Each opening starts at 
 
 | In the picker | What happens |
 | --- | --- |
-| Type | Filter by text or type. Try `image` to find pictures. |
+| Type | Search copied text, words in pictures or clip types. Try `image` to find pictures. |
 | Up, Down, mouse wheel, Page Up, Page Down | Move through the matches. Ctrl+Home and Ctrl+End jump to the ends. |
 | Click a clip or press Enter | Put it back on the clipboard and send Ctrl+V to the original window. |
+| Ctrl+O | Read the selected picture and paste its text. |
 | Ctrl+Enter | Paste only the text, when available. |
 | Ctrl+B, then 1–9 | Combine the newest matching text clips, oldest first. Esc cancels the count selection. |
 | Ctrl+P | Pin or unpin the selected clip. |

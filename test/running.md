@@ -14,11 +14,14 @@ They leave the system clipboard and existing pins alone. On a Windows 11 VM at 1
 ```bash
 winvm up
 winvm lock -- test/vm.sh run readme-shots.ahk
-for name in clipboard-1-history clipboard-2-images clipboard-3-batch picker-1-layouts picker-2-sixths; do
+winvm lock -- test/vm.sh run installer-test.ahk shots
+for name in install clipboard-1-history clipboard-2-images clipboard-3-batch clipboard-4-ocr picker-1-layouts picker-2-sixths; do
     winvm pull "C:/ahk-gordon/out/$name.png" "docs/screenshots/$name.png"
 done
 winvm down
 ```
+
+The OCR screenshot needs an English Windows OCR language. For the ScreenSnappy editor, use **PrtSc** on a sample window, draw an arrow and a black box with **B**, then capture the editor from the host. Keep all notifications and private information outside the frame.
 
 Use the `shots` modes of `editor-keys.ahk` and `save-keys.ahk` for the other panels.
 Inspect each PNG before committing it.
@@ -36,6 +39,8 @@ tests in `save-test.ahk model,file` run without browsers or network access.
 
 ```bash
 winvm up
+winvm lock -- test/vm.sh run installer-test.ahk        # isolated install, sign-in, reselect, ScreenSnappy
+winvm lock -- test/vm.sh run clipboard-ocr.ahk         # installed OCR language, real images and pastes
 winvm lock -- test/vm.sh run clipboard-test.ahk        # formats, privacy, pins, limits, paste
 winvm lock -- test/vm.sh run clipboard-images.ahk      # standalone picture pin, restart, thumbnail and pasted pixels
 winvm lock -- bash -c 'trap "test/vm.sh main-stop" EXIT; test/vm.sh main && test/vm.sh run clipboard-keys.ahk'

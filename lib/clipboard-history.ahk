@@ -1,5 +1,6 @@
 #Requires AutoHotkey v2.0
 ; Standalone AutoHotkey v2 clipboard history. Double-click this file to use Win+V.
+; Search also finds text inside pictures. Ctrl+O pastes that text.
 ; When included, the caller chooses the shortcut and starts capture.
 if A_LineFile = A_ScriptFullPath
     ClipboardHistory.Start("#v")
@@ -12,6 +13,7 @@ class ClipboardHistory {
     static Loading := true, Pending := 0
     static Panel := 0, Target := 0, Rows := [], Matches := [], Cur := 1, Top := 1
     static Combining := false, Serial := 0
+    static Reading := 0, Wanted := 0, ReadTimer := ObjBindMethod(this, "ReadNext")
 
     static Start(hk) {
         ; Use the keyboard hook so the shell never receives its reserved Win+V.
@@ -110,6 +112,56 @@ class ClipboardHistory {
             || (this.Items[i].Time = clip.Time && this.Items[i].Order > clip.Order))
             i++
         this.Items.InsertAt(i, clip)
+        if clip.Unread()
+            this.StartReading()
+    }
+
+    ; Read the text in pictures after the copy is finished, newest first and one at a time.
+    static StartReading(delay := 250) {
+        if !this.Reading
+            SetTimer(this.ReadTimer, delay)
+    }
+
+    static NextUnread() {
+        for clip in this.Items
+            if clip.Unread()
+                return clip
+        return 0
+    }
+
+    ; Timer. Windows does the recognition on its own thread, so this only starts it and checks back.
+    static ReadNext() {
+        Critical()
+        if !this.Reading {
+            if !this.Wanted && A_TimeIdleKeyboard < 300 ; preparing a large picture takes a moment
+                return
+            if clip := this.Wanted || this.NextUnread()
+                this.Reading := ClipboardOcr(clip)
+            SetTimer(this.ReadTimer, clip ? 30 : 0)
+            return
+        }
+        if !this.Reading.Finish()
+            return
+        clip := this.Reading.Clip, this.Reading := 0
+        this.StartReading()
+        wanted := this.Wanted = clip
+        if wanted
+            this.Wanted := 0
+        if !this.Target || this.Combining
+            return
+        ; A search can gain a match. Keep the same clip selected when it does.
+        shown := this.Search.Value != ""
+        loop this.Rows.Length
+            i := this.Top + A_Index - 1, shown := shown || this.Matches.Has(i) && this.Matches[i] = clip
+        if shown
+            this.Refresh(0, this.Matches.Has(this.Cur) ? this.Matches[this.Cur] : 0)
+        if wanted {
+            Critical("Off")
+            if clip.Ocr != ""
+                this.PasteText(clip.Ocr, clip.Parts.Has("Local"))
+            else
+                this.Hint.Text := clip.OcrNote ". Enter pastes the picture."
+        }
     }
 
     ; Promote an exact repeat (including its pin). Never evict a pin.
@@ -172,7 +224,7 @@ class ClipboardHistory {
 
     static Close(*) {
         SetTimer(this.WatchFocus, 0)
-        this.Target := 0
+        this.Target := this.Wanted := 0
         this.Combining := false
         this.Panel.Hide()
         ; Don't retain deleted previews or filter text in hidden controls.
@@ -216,7 +268,7 @@ class ClipboardHistory {
         this.Count := g.AddText("x230 y18 w154 h22 Right")
         g.AddButton("x394 y11 w90 h29", "Clear all").OnEvent("Click", ObjBindMethod(this, "Clear"))
         this.Search := g.AddEdit("x16 y49 w172 h28 -Multi")
-        SendMessage(0x1501, 1, StrPtr("Search clipboard"), this.Search) ; EM_SETCUEBANNER
+        SendMessage(0x1501, 1, StrPtr("Search text and pictures"), this.Search) ; EM_SETCUEBANNER
         this.Search.OnEvent("Change", (*) => ClipboardHistory.Refresh(1))
         this.Range := g.AddDropDownList("x196 y49 w160 Choose1",
             ["Last " this.RecentHours " hours", "On date", "All time"])
@@ -232,7 +284,7 @@ class ClipboardHistory {
             g.SetFont("s9 w600 c205F94")
             label := g.AddText("x30 y" (y + 5) " w368 h19 +0x80")
             g.SetFont("s10 w400 c16243B")
-            body := g.AddText("x30 y" (y + 24) " w368 h40 +0x80")
+            body := g.AddText("x30 y" (y + 24) " w368 h35 +0x80") ; two whole lines
             pic := g.AddPicture("x30 y" (y + 5) " w110 h60")
             pin := g.AddButton("x407 y" (y + 6) " w69 h27")
             del := g.AddButton("x407 y" (y + 36) " w69 h27", "Delete")
@@ -244,7 +296,7 @@ class ClipboardHistory {
         }
         this.Empty := g.AddText("x22 y196 w456 h58 Center")
         this.Plain := g.AddButton("x16 y399 w220 h30", "Paste as plain text")
-        this.Plain.OnEvent("Click", (*) => ClipboardHistory.Action("plain"))
+        this.Plain.OnEvent("Click", (*) => ClipboardHistory.Action(ClipboardHistory.PlainAction))
         this.PasteButton := g.AddButton("x245 y399 w140 h30", "Paste")
         this.PasteButton.OnEvent("Click", (*) => ClipboardHistory.Action("paste"))
         this.CloseButton := g.AddButton("x394 y399 w90 h30", "Close")
@@ -263,7 +315,7 @@ class ClipboardHistory {
         try {
             for key, step in Map("^Home", -this.Limit, "^End", this.Limit)
                 Hotkey(key, ObjBindMethod(this, "Move", step))
-            for key, action in Map("^Enter", "plain", "^NumpadEnter", "plain", "^p", "pin")
+            for key, action in Map("^Enter", "plain", "^NumpadEnter", "plain", "^p", "pin", "^o", "ocr")
                 Hotkey(key, ObjBindMethod(this, "Action", action))
             Hotkey("^+Delete", ObjBindMethod(this, "Clear"))
             Hotkey("^b", ObjBindMethod(this, "ToggleCombine"))
@@ -280,17 +332,19 @@ class ClipboardHistory {
         } finally HotIf()
     }
 
-    static Refresh(cur := 0) {
+    static Refresh(cur := 0, keep := 0) {
         q := this.Search.Value
         range := this.Range.Value, day := SubStr(this.Date.Value, 1, 8)
         since := DateAdd(A_NowUTC, -this.RecentHours, "h")
         this.Matches := [], outside := 0
         for clip in this.Items {
-            if q != "" && !InStr(clip.Text, q) && !InStr(clip.Kind, q)
+            if q != "" && !InStr(clip.Text, q) && !InStr(clip.Kind, q) && !InStr(clip.OcrLine(), q)
                 continue
-            if range = 3 || (range = 2 ? SubStr(clip.LocalTime(), 1, 8) = day : clip.Time >= since)
+            if range = 3 || (range = 2 ? SubStr(clip.LocalTime(), 1, 8) = day : clip.Time >= since) {
                 this.Matches.Push(clip)
-            else
+                if clip = keep
+                    cur := this.Matches.Length
+            } else
                 outside++
         }
         n := this.Matches.Length
@@ -301,9 +355,8 @@ class ClipboardHistory {
         else
             this.Empty.Text := q != "" ? "No matching clips." : this.Paused ? "Capture paused in the tray menu." :
                 "Nothing copied yet." Chr(10) "Copy text or an image to see it here."
-        this.Hint.Text := this.Combining
-            ? "Press 1–9 to paste that many clips as plain text, oldest first     Esc  Cancel"
-            : "Enter  Paste     Ctrl+Enter  Plain text     Ctrl+B  Combine     Ctrl+P  Pin     Del  Delete"
+        if q != "" && this.NextUnread()
+            this.Empty.Text .= Chr(10) "Still reading the text in pictures…"
         for ctrl in [this.Plain, this.PasteButton, this.CloseButton]
             ctrl.Visible := !this.Combining
         for i, ctrl in this.Digits
@@ -319,7 +372,19 @@ class ClipboardHistory {
         this.Count.Text := this.Paused ? "Paused" : n ? this.Cur " of " n : ""
         this.Empty.Visible := !n
         this.PasteButton.Enabled := !!n
-        this.Plain.Enabled := n && this.Matches[this.Cur].Text != ""
+        clip := n ? this.Matches[this.Cur] : 0
+        if this.Wanted != clip
+            this.Wanted := 0
+        image := clip && clip.Kind = "Image", picture := image && clip.Text = ""
+        this.PlainAction := picture ? "ocr" : "plain"
+        this.Plain.Text := !picture ? "Paste as plain text" : clip.OcrNote != "" ? clip.OcrNote : "Paste text from picture"
+        this.Plain.Enabled := picture ? clip.OcrNote = "" : clip && clip.Text != ""
+        this.Hint.Text := this.Combining
+            ? "Press 1–9 to paste that many clips as plain text, oldest first     Esc  Cancel"
+            : this.Wanted ? "Reading the text in this picture…"
+            : picture ? "Enter  Paste picture     Ctrl+O  Paste its text     Ctrl+P  Pin     Del  Delete"
+            : image ? "Enter  Paste     Ctrl+Enter  Plain text     Ctrl+O  Text in picture     Ctrl+P  Pin"
+            : "Enter  Paste     Ctrl+Enter  Plain text     Ctrl+B  Combine     Ctrl+P  Pin     Del  Delete"
         for i, row in this.Rows {
             index := this.Top + i - 1
             if index > n {
@@ -335,7 +400,7 @@ class ClipboardHistory {
                 ctrl.Opt("+Background" color)
             row.label.Text := (this.Combining && index <= 9 ? index ".  " : "") clip.Kind
                 . "  •  " clip.When() (clip.File ? "  •  Pinned" : "")
-            preview := RegExReplace(SubStr(clip.Text, 1, 180), "\s+", " ")
+            preview := clip.Preview(this.Search.Value)
             row.body.Text := preview != "" ? preview : "Paste " StrLower(clip.Kind)
             row.pin.Text := clip.File ? "Unpin" : "Pin"
             thumb := clip.Thumbnail()
@@ -349,7 +414,7 @@ class ClipboardHistory {
                 row.pic.Move(30 + (110 - tw) // 2, 92 + (i - 1) * 77 + (60 - th) // 2, tw, th)
                 row.pic.Value := "HBITMAP:" thumb
                 if preview = ""
-                    row.body.Text := w " × " h
+                    row.body.Text := w " × " h Chr(10) (clip.Unread() ? "Reading text…" : clip.OcrNote)
                 row.pic.Visible := true
             }
             row.body.Move(thumb ? 150 : 30,, thumb ? 248 : 368)
@@ -380,6 +445,8 @@ class ClipboardHistory {
         clip := this.Matches[this.Cur]
         if action = "paste" || action = "plain"
             return this.Paste(clip, action = "plain")
+        if action = "ocr"
+            return this.PasteOcr(clip)
         try {
             if action = "pin" && !clip.File
                 clip.Pin(this.PinDir)
@@ -418,20 +485,44 @@ class ClipboardHistory {
             this.Hint.Text := "Only " count (count = 1 ? " clip is" : " clips are") " listed. Nothing was pasted."
             return
         }
-        text := "", parts := Map()
+        text := "", noUpload := false
         loop n {
             i := n - A_Index + 1, clip := this.Matches[i]
             if clip.Text = "" {
                 this.Hint.Text := "Clip " i " (" StrLower(clip.Kind) ") has no text to combine. Nothing was pasted."
                 return
             }
-            if clip.Parts.Has("Local")
-                parts["Local"] := Buffer(4, 0)
+            noUpload := noUpload || clip.Parts.Has("Local")
             text .= (A_Index = 1 ? "" : Chr(13) Chr(10)) RTrim(clip.Text, Chr(13) Chr(10))
         }
+        this.PasteText(text, noUpload)
+    }
+
+    ; Paste the text in a picture. If it has not been read yet, paste as soon as it has,
+    ; unless the selection changes or the picker closes first.
+    static PasteOcr(clip) {
+        this.Search.Focus()
+        if this.Combining
+            return
+        if clip.Kind != "Image"
+            this.Hint.Text := "Ctrl+O pastes the text in a picture. Enter pastes this clip."
+        else if clip.Ocr != ""
+            this.PasteText(clip.Ocr, clip.Parts.Has("Local"))
+        else {
+            clip.OcrNote := "" ; try again, for example after adding a Windows language
+            this.Wanted := clip
+            this.Move(0)
+            this.StartReading(10)
+        }
+    }
+
+    ; "Local" keeps the source's request not to upload the clip.
+    static PasteText(text, noUpload) {
         data := Buffer(StrPut(text, "UTF-16"))
         StrPut(text, data, "UTF-16")
-        parts["Text"] := data
+        parts := Map("Text", data)
+        if noUpload
+            parts["Local"] := Buffer(4, 0)
         this.Paste(ClipboardClip(parts), false)
     }
 
@@ -479,7 +570,22 @@ class ClipboardClip {
         this.File := ""
         this.Time := A_NowUTC, this.Order := 0 ; when copied and order within that second
         this.Text := parts.Has("Text") ? StrGet(parts["Text"], parts["Text"].Size // 2, "UTF-16") : ""
+        this.Ocr := this.OcrNote := "" ; text found in a picture, or why there is none. Kept in memory only.
         this.Kind := parts.Has("Bitmap") || parts.Has("PNG") ? "Image" : parts.Has("HTML") ? "HTML" : parts.Has("RTF") ? "Rich text" : "Text"
+    }
+
+    ; A picture that came with its own text is read only on request.
+    Unread() => this.Kind = "Image" && this.Text = "" && this.Ocr = "" && this.OcrNote = ""
+
+    OcrLine() => StrReplace(this.Ocr, Chr(13) Chr(10), " ")
+
+    ; For text found in a picture, start near the search match.
+    Preview(q) {
+        if this.Text != "" || this.Ocr = ""
+            return RegExReplace(SubStr(this.Text, 1, 180), "\s+", " ")
+        text := this.OcrLine()
+        at := q = "" ? 0 : InStr(text, q)
+        return at > 40 ? "…" SubStr(text, at - 20, 180) : SubStr(text, 1, 180)
     }
 
     ; Use the time zone rules for that date, so daylight saving changes don't shift it.
@@ -652,6 +758,19 @@ class ClipboardClip {
         this.File := ""
     }
 
+    static GdiPlus() {
+        static token := 0
+        if !token {
+            startup := Buffer(24, 0)
+            NumPut("uint", 1, startup)
+            DllCall("LoadLibrary", "str", "gdiplus", "ptr")
+            if DllCall("gdiplus\GdiplusStartup", "ptr*", &token, "ptr", startup, "ptr", 0)
+                return 0
+            OnExit((*) => (DllCall("gdiplus\GdiplusShutdown", "ptr", token), 0))
+        }
+        return token
+    }
+
     ; Decode PNG-only copies after releasing the clipboard. Keep the original
     ; PNG (including transparency) and add CF_DIB for bitmap-only paste targets.
     AddBitmap(limit) {
@@ -666,15 +785,8 @@ class ClipboardClip {
         }
         if !w || !h || w > 32768 || h > 32768 || 40 + w * h * 4 > limit
             return
-        static token := 0
-        if !token {
-            startup := Buffer(24, 0)
-            NumPut("uint", 1, startup)
-            DllCall("LoadLibrary", "str", "gdiplus", "ptr")
-            if DllCall("gdiplus\GdiplusStartup", "ptr*", &token, "ptr", startup, "ptr", 0)
-                return
-            OnExit((*) => (DllCall("gdiplus\GdiplusShutdown", "ptr", token), 0))
-        }
+        if !ClipboardClip.GdiPlus()
+            return
         stream := DllCall("shlwapi\SHCreateMemStream", "ptr", png, "uint", png.Size, "ptr")
         if !stream
             return
@@ -721,5 +833,181 @@ class ClipboardClip {
         try return DllCall("gdi32\CreateDIBitmap", "ptr", dc, "ptr", info, "uint", 4,
             "ptr", b.Ptr + off, "ptr", info, "uint", 0, "ptr")
         finally DllCall("ReleaseDC", "ptr", 0, "ptr", dc)
+    }
+}
+
+; Read the text in one picture with the OCR built into Windows 10 and 11 (Windows.Media.Ocr, through WinRT).
+; It runs on this PC and takes the pixels from memory: no upload and no temporary file.
+class ClipboardOcr {
+    static MaxChars := 20000, MaxPixels := 16000000, Timeout := 20000
+    static Engine := 0, MaxSide := 0
+
+    ; Starts reading. Finish() returns true once clip.Ocr or clip.OcrNote is set.
+    __New(clip) {
+        this.Clip := clip, this.Operation := 0, this.Note := "", this.Started := A_TickCount
+        try ClipboardOcr.Load()
+        catch {
+            this.Note := "Text reading is unavailable"
+            return
+        }
+        try {
+            if bitmap := this.Prepare()
+                ComCall(6, ClipboardOcr.Engine, "ptr", bitmap, "ptr*", this.Operation := ComValue(13, 0)) ; RecognizeAsync
+            else
+                this.Note := "Picture is too large to read"
+        } catch
+            this.Operation := 0, this.Note := "Could not read this picture"
+    }
+
+    Finish() {
+        clip := this.Clip
+        if !this.Operation {
+            clip.OcrNote := this.Note
+            return true
+        }
+        try {
+            info := ComObjQuery(this.Operation, "{00000036-0000-0000-C000-000000000046}") ; IAsyncInfo
+            ComCall(7, info, "int*", &status := 0)
+            if !status { ; still running
+                if A_TickCount - this.Started < ClipboardOcr.Timeout
+                    return false
+                ComCall(9, info) ; Cancel
+            }
+            if status != 1
+                throw Error("Text recognition failed")
+            clip.Ocr := this.Result()
+            clip.Size += StrLen(clip.Ocr) * 2
+            clip.OcrNote := clip.Ocr = "" ? "No text found" : ""
+        } catch
+            clip.OcrNote := "Could not read this picture"
+        this.Operation := 0
+        return true
+    }
+
+    ; Whole lines, up to MaxChars.
+    Result() {
+        ComCall(8, this.Operation, "ptr*", result := ComValue(13, 0)) ; GetResults
+        ComCall(6, result, "ptr*", lines := ComValue(13, 0)) ; Lines
+        ComCall(7, lines, "uint*", &count := 0)
+        text := ""
+        loop count {
+            ComCall(6, lines, "uint", A_Index - 1, "ptr*", line := ComValue(13, 0)) ; GetAt
+            ComCall(7, line, "ptr*", &str := 0) ; Text
+            next := (text = "" ? "" : Chr(13) Chr(10)) StrGet(DllCall("combase\WindowsGetStringRawBuffer", "ptr", str, "ptr", 0, "ptr"), "UTF-16")
+            DllCall("combase\WindowsDeleteString", "ptr", str)
+            if StrLen(text) + StrLen(next) > ClipboardOcr.MaxChars
+                break
+            text .= next
+        }
+        return text
+    }
+
+    static Factory(name, iid) {
+        id := Buffer(16)
+        DllCall("ole32\CLSIDFromString", "wstr", iid, "ptr", id, "hresult")
+        DllCall("combase\WindowsCreateString", "wstr", name, "uint", StrLen(name), "ptr*", &str := 0, "hresult")
+        try DllCall("combase\RoGetActivationFactory", "ptr", str, "ptr", id, "ptr*", factory := ComValue(13, 0), "hresult")
+        finally DllCall("combase\WindowsDeleteString", "ptr", str)
+        return factory
+    }
+
+    ; Use your Windows languages, or else any language that has text recognition installed.
+    static Load() {
+        if this.Engine
+            return
+        factory := this.Factory("Windows.Media.Ocr.OcrEngine", "{5BFFA85A-3384-3540-9940-699120D428A8}")
+        ComCall(6, factory, "uint*", &side := 0) ; MaxImageDimension
+        ComCall(10, factory, "ptr*", engine := ComValue(13, 0)) ; TryCreateFromUserProfileLanguages
+        if !engine.Ptr {
+            ComCall(7, factory, "ptr*", languages := ComValue(13, 0)) ; AvailableRecognizerLanguages
+            ComCall(6, languages, "uint", 0, "ptr*", language := ComValue(13, 0)) ; GetAt. Throws if there are none.
+            ComCall(9, factory, "ptr", language, "ptr*", engine) ; TryCreateFromLanguage
+        }
+        if !engine.Ptr
+            throw Error("No text recognition language")
+        this.MaxSide := side, this.Engine := engine
+    }
+
+    ; Copy the picture to a SoftwareBitmap, or return 0 if it is too large. Windows misses text
+    ; close to the edge, so add a margin. One line of small text reads better at twice the size (enlarging
+    ; bigger pictures doesn't help). A very long picture shrinks to the Windows limit.
+    Prepare() {
+        parts := this.Clip.Parts, w := h := 0
+        stream := image := source := graphics := target := bits := 0
+        from := DllCall("gdi32\CreateCompatibleDC", "ptr", 0, "ptr")
+        to := DllCall("gdi32\CreateCompatibleDC", "ptr", 0, "ptr")
+        try {
+            ; Prefer the PNG: it has reliable transparency, which is read here on white.
+            if parts.Has("PNG") && ClipboardClip.GdiPlus()
+                && (stream := DllCall("shlwapi\SHCreateMemStream", "ptr", parts["PNG"], "uint", parts["PNG"].Size, "ptr"))
+                && !DllCall("gdiplus\GdipCreateBitmapFromStream", "ptr", stream, "ptr*", &image) {
+                DllCall("gdiplus\GdipGetImageWidth", "ptr", image, "uint*", &w)
+                DllCall("gdiplus\GdipGetImageHeight", "ptr", image, "uint*", &h)
+            } else if parts.Has("Bitmap") && parts["Bitmap"].Size >= 40
+                w := NumGet(parts["Bitmap"], 4, "int"), h := Abs(NumGet(parts["Bitmap"], 8, "int"))
+            if w < 1 || h < 1
+                throw Error("Unsupported picture")
+            if w * h > ClipboardOcr.MaxPixels
+                return 0
+            margin := 20
+            scale := Min(h < 40 ? 2 : 1, (ClipboardOcr.MaxSide - 2 * margin) / Max(w, h))
+            iw := Max(1, Round(w * scale)), ih := Max(1, Round(h * scale))
+            tw := iw + 2 * margin, th := ih + 2 * margin, size := tw * th * 4
+            info := Buffer(40, 0)
+            NumPut("uint", 40, "int", tw, "int", -th, "ushort", 1, "ushort", 32, info)
+            target := DllCall("gdi32\CreateDIBSection", "ptr", to, "ptr", info, "uint", 0, "ptr*", &bits, "ptr", 0, "uint", 0, "ptr")
+            if !target
+                throw OSError()
+            oldTarget := DllCall("gdi32\SelectObject", "ptr", to, "ptr", target, "ptr")
+            DllCall("gdi32\PatBlt", "ptr", to, "int", 0, "int", 0, "int", tw, "int", th, "uint", 0xFF0062) ; WHITENESS
+            if image {
+                DllCall("gdiplus\GdipCreateFromHDC", "ptr", to, "ptr*", &graphics)
+                DllCall("gdiplus\GdipSetInterpolationMode", "ptr", graphics, "int", 7) ; high quality bicubic
+                if DllCall("gdiplus\GdipDrawImageRectI", "ptr", graphics, "ptr", image,
+                    "int", margin, "int", margin, "int", iw, "int", ih)
+                    throw Error("Could not decode the picture")
+                DllCall("gdiplus\GdipFlush", "ptr", graphics, "int", 1)
+            } else {
+                if !(source := this.Clip.Thumbnail()) ; a full-size GDI bitmap
+                    throw Error("Unsupported picture")
+                oldSource := DllCall("gdi32\SelectObject", "ptr", from, "ptr", source, "ptr")
+                DllCall("gdi32\SetStretchBltMode", "ptr", to, "int", 4) ; HALFTONE
+                DllCall("gdi32\StretchBlt", "ptr", to, "int", margin, "int", margin, "int", iw, "int", ih,
+                    "ptr", from, "int", 0, "int", 0, "int", w, "int", h, "uint", 0xCC0020)
+            }
+            ; Continue the picture's corner color into the margin, so its edge doesn't look like a letter.
+            brush := DllCall("gdi32\CreateSolidBrush", "uint", DllCall("gdi32\GetPixel", "ptr", to, "int", margin, "int", margin, "uint"), "ptr")
+            DllCall("gdi32\ExcludeClipRect", "ptr", to, "int", margin, "int", margin, "int", margin + iw, "int", margin + ih)
+            rect := Buffer(16, 0)
+            NumPut("int", tw, "int", th, rect, 8)
+            DllCall("FillRect", "ptr", to, "ptr", rect, "ptr", brush)
+            DllCall("gdi32\DeleteObject", "ptr", brush)
+            DllCall("gdi32\GdiFlush")
+
+            ComCall(6, ClipboardOcr.Factory("Windows.Storage.Streams.Buffer", "{71AF914D-C10F-484B-BC50-14BC623B3A27}"),
+                "uint", size, "ptr*", pixels := ComValue(13, 0)) ; Create
+            ComCall(8, pixels, "uint", size) ; Length
+            ComCall(3, ComObjQuery(pixels, "{905A0FEF-BC53-11DF-8C49-001E4FC686DA}"), "ptr*", &p := 0) ; IBufferByteAccess
+            DllCall("RtlMoveMemory", "ptr", p, "ptr", bits, "uptr", size)
+            ComCall(9, ClipboardOcr.Factory("Windows.Graphics.Imaging.SoftwareBitmap", "{DF0385DB-672F-4A9D-806E-C2442F343E86}"),
+                "ptr", pixels, "int", 87, "int", tw, "int", th, "ptr*", bitmap := ComValue(13, 0)) ; CreateCopyFromBuffer, Bgra8
+            return bitmap
+        } finally {
+            if graphics
+                DllCall("gdiplus\GdipDeleteGraphics", "ptr", graphics)
+            if image
+                DllCall("gdiplus\GdipDisposeImage", "ptr", image)
+            if stream
+                ObjRelease(stream)
+            if IsSet(oldSource)
+                DllCall("gdi32\SelectObject", "ptr", from, "ptr", oldSource)
+            if IsSet(oldTarget)
+                DllCall("gdi32\SelectObject", "ptr", to, "ptr", oldTarget)
+            for obj in [source, target]
+                if obj
+                    DllCall("gdi32\DeleteObject", "ptr", obj)
+            for dc in [from, to]
+                DllCall("gdi32\DeleteDC", "ptr", dc)
+        }
     }
 }
