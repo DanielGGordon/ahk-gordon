@@ -1,15 +1,40 @@
 #Requires AutoHotkey v2.0
-; On-demand updates for per-user installations. All network access is here.
+; Startup and on-demand updates for per-user installations. All network access is here.
 class ZipUpdate {
     static URL := "https://codeload.github.com/DanielGGordon/ahk-gordon/zip/refs/heads/main"
     static SystemDir := A_WinDir (A_Is64bitOS && A_PtrSize = 4 ? "\Sysnative" : "\System32")
 
-    static Check(setup) {
-        if setup.Source != setup.Dest || !FileExist(setup.Profile)
-            throw Error("Run Check for updates from the installed tray icon.")
+    static TempFolder() {
         folder := A_Temp "\ahk-gordon-update-" ProcessExist() "-" A_TickCount
         if !DllCall("CreateDirectory", "str", folder, "ptr", 0)
             throw OSError()
+        return folder
+    }
+
+    ; A startup check only compares files. Never run a downloaded installer here.
+    ; Cache a GitHub ETag only after the payload matches our factory files. A 304
+    ; then needs no download, and a declined update is offered again next launch.
+    static Available(dest) {
+        folder := this.TempFolder()
+        try {
+            tag := dest "\current.etag"
+            this.Download(folder, tag)
+            if !FileExist(folder "\update.zip") || !FileGetSize(folder "\update.zip")
+                return false
+            if this.Changed(this.Unpack(folder), dest)
+                return true
+            if FileExist(folder "\latest.etag")
+                FileCopy(folder "\latest.etag", tag, true)
+            return false
+        } finally {
+            try DirDelete(folder, true)
+        }
+    }
+
+    static Check(setup) {
+        if setup.Source != setup.Dest || !FileExist(setup.Profile)
+            throw Error("Run Check for updates from the installed tray icon.")
+        folder := this.TempFolder()
         try {
             ToolTip("Checking GitHub for updates…")
             try {
@@ -33,11 +58,12 @@ class ZipUpdate {
         }
     }
 
-    static Download(folder) {
+    static Download(folder, tag := "") {
         ; Use the Windows binaries by absolute path. Ignore user curl configuration,
         ; disallow redirects, and bound the wait even if GitHub is unreachable.
+        cache := tag = "" ? "" : ' --etag-save latest.etag --etag-compare "' tag '"'
         cmd := '"' this.SystemDir '\curl.exe" -q --fail --silent --proto =https --connect-timeout 10'
-            . ' --max-time 60 --max-filesize 33554432 --output update.zip "' this.URL '"'
+            . cache ' --max-time 60 --max-filesize 33554432 --output update.zip "' this.URL '"'
         if RunWait(cmd, folder, "Hide")
             throw Error("Could not download the update from GitHub. Check your connection and try again.")
     }

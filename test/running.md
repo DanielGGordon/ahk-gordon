@@ -40,7 +40,7 @@ tests in `save-test.ahk model,file` run without browsers or network access.
 
 ```bash
 winvm up
-winvm lock -- test/vm.sh run zip-update.ahk            # local ZIP, cancellation, selection, startup rollback
+winvm lock -- test/vm.sh run zip-update.ahk            # local ZIP, startup checks, cancellation, selection, rollback
 winvm lock -- test/vm.sh run installer-test.ahk        # isolated install, sign-in, reselect, ScreenSnappy
 winvm lock -- test/vm.sh run clipboard-ocr.ahk         # installed OCR language, real images and pastes
 winvm lock -- test/vm.sh run clipboard-test.ahk        # formats, privacy, pins, limits, paste

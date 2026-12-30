@@ -94,6 +94,9 @@ class ShortcutSetup {
         g.AddText("x24 y" (y+6) " w482 h1 BackgroundD6DFEB")
         this.SignIn := g.AddCheckBox("x26 y" (y+18) " w460 h25", "Start my shortcuts when I sign in")
         this.SignIn.Value := this.StartsAtLogin()
+        this.AutoCheck := g.AddCheckBox("x26 y" (y+48) " w460 h25", "Check GitHub for updates at startup")
+        this.AutoCheck.Value := IniRead(this.Profile, "Updates", "CheckAtStartup", "1") = "1"
+        y += 30
         g.SetFont("s9 c415772")
         g.AddText("x26 y" (y+51) " w480 h42", "Applying changes restarts your shortcuts and clears unpinned clipboard history. ScreenSnappy keeps up to 100 local PNGs.")
         g.SetFont("s10")
@@ -122,7 +125,7 @@ class ShortcutSetup {
         }
         g.Opt("+Disabled")
         try {
-            this.Install(chosen, this.SignIn.Value)
+            this.Install(chosen, this.SignIn.Value, false, this.AutoCheck.Value)
             g.Destroy()
             TrayTip("Your shortcuts are running. Find Choose scripts in the Start menu.", "ahk-gordon")
         } catch as e {
@@ -292,7 +295,7 @@ class ShortcutSetup {
         }
     }
 
-    Install(chosen, signIn, updating := false) {
+    Install(chosen, signIn, updating := false, autoCheck?) {
         dest := this.Dest, stage := dest ".new-" ProcessExist(), backup := dest ".old-" ProcessExist()
         if signIn && FileExist(this.Startup) && !this.StartsAtLogin()
             throw Error("A different sign-in shortcut already uses this name.",, this.Startup)
@@ -300,6 +303,10 @@ class ShortcutSetup {
             throw Error("Installation folder already exists without a matching profile.",, dest)
         try {
             this.Stage(stage, chosen)
+            if IsSet(autoCheck)
+                IniWrite(autoCheck, stage "\selection.ini", "Updates", "CheckAtStartup")
+            if this.Source != dest && FileExist(stage "\current.etag")
+                FileDelete(stage "\current.etag")
             running := this.Stop()
             try {
                 if DirExist(dest)

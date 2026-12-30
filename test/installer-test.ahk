@@ -34,6 +34,7 @@ InstallerTest() {
         back.BackColor := "DCE8F5"
         back.Show("Maximize")
         g := setup.Show()
+        CheckSetup(setup.AutoCheck.Value, "startup checks default on")
         for id, box in setup.Boxes
             CheckSetup(!box.Value, "initially off " id)
         for id in ["clipboard", "capture", "picker", "editor"]
@@ -57,7 +58,7 @@ InstallerTest() {
                 && !!InStr(contents, "clipboard-history.ahk") = (id = "clipboard")
                 && !!InStr(contents, "capture\start.ahk") = (id = "capture"), "standalone selection " id)
         }
-        pid := setup.Install(Map("picker", true, "editor", true), true)
+        pid := setup.Install(Map("picker", true, "editor", true), true, false, false)
         Sleep(600)
         FileGetShortcut(startup, &target, &dir, &args)
         CheckSetup(ProcessExist(pid) && target = A_AhkPath && dir = dest && args = '"' dest '\main.ahk"', "sign-in starts installed main")
@@ -75,6 +76,7 @@ InstallerTest() {
         FileAppend("sample", dest "\saved-arrangements.ini")
         managed := ShortcutSetup(dest, dest, menu, startup)
         g := managed.Show()
+        CheckSetup(!managed.AutoCheck.Value, "startup check preference retained")
         CheckSetup(managed.Boxes["picker"].Value && !managed.Boxes["capture"].Value && managed.SignIn.Value, "reopens existing choices")
         g.Destroy()
         next := managed.Install(Map("capture", true), false)

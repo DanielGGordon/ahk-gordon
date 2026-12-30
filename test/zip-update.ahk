@@ -10,7 +10,14 @@ CheckZip(ok, what) {
 
 ; Use the real ZIP reader and downloaded installer against an isolated per-user install.
 class TestUpdate extends ZipUpdate {
-    static Download(folder) => FileCopy(this.Archive, folder "\update.zip")
+    static Download(folder, tag := "") {
+        if tag {
+            if FileExist(tag) && FileRead(tag) = this.Version
+                return ; GitHub reports that the ZIP hasn't changed
+            FileAppend(this.Version, folder "\latest.etag")
+        }
+        FileCopy(this.Archive, folder "\update.zip")
+    }
 }
 
 ClickUpdate(accept, screenshot := "") {
@@ -52,7 +59,7 @@ TestZip() {
         back.Destroy()
         if A_Args.Length && A_Args[1] = "shots"
             return
-        pid := setup.Install(Map("picker", true, "editor", true, "capture", true), true)
+        pid := setup.Install(Map("picker", true, "editor", true, "capture", true), true, false, false)
         installed := ShortcutSetup(dest, dest, menu, login)
         CheckZip(!ZipUpdate.Changed(repo, dest), "identical install")
         keys := dest "\hotkeys.ahk"
@@ -74,6 +81,9 @@ TestZip() {
         TestUpdate.Archive := root "\sample.zip"
         tar := '"' ZipUpdate.SystemDir '\tar.exe" -acf sample.zip ahk-gordon-main'
         CheckZip(!RunWait(tar, root, "Hide"), "create fixture")
+        TestUpdate.Version := "version-1"
+        CheckZip(TestUpdate.Available(dest) && !FileExist(dest "\current.etag"), "startup finds changes and leaves them pending")
+        CheckZip(ProcessExist(pid) && TestUpdate.Available(dest), "startup check only notifies, never applies")
         DetectHiddenWindows(false)
         SetTimer(ClickUpdate.Bind(false), -300)
         TestUpdate.Check(installed)
@@ -86,6 +96,12 @@ TestZip() {
         CheckZip(!ProcessExist(pid) && !ZipUpdate.Changed(source, dest), "accepted update runs the new installer")
         CheckZip(FileRead(keys) = modified && FileRead(dest "\saved-arrangements.ini") = "keep me" && FileExist(login), "keys, layouts and sign-in preserved")
         CheckZip(!InStr(FileRead(dest "\main.ahk"), "clipboard-history") && IniRead(installed.Profile, "Features", "picker") = 1, "selection preserved")
+        CheckZip(IniRead(installed.Profile, "Updates", "CheckAtStartup") = "0", "update preserves startup check opt-out")
+        CheckZip(!TestUpdate.Available(dest) && FileRead(dest "\current.etag") = "version-1", "matching version cached")
+        archive := TestUpdate.Archive
+        TestUpdate.Archive := "no download expected"
+        CheckZip(!TestUpdate.Available(dest), "unchanged version skips ZIP")
+        TestUpdate.Archive := archive
         DetectHiddenWindows(true)
         title := dest "\main.ahk - AutoHotkey ahk_class AutoHotkey"
         main := WinGetPID(title)
