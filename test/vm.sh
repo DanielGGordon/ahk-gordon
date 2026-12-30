@@ -58,9 +58,9 @@ case $cmd in
   bg)   sync; s=$1; shift
         winvm gui --detach "$AHK /ErrorStdOut C:\\ahk-gordon\\test\\$s $*" ;;
   main) sync; stop_main
-        # the picker logs every open / pick / close here (lib\snap-picker.ahk reads SNAP_PICKER_LOG at start)
+        # the picker logs every open / pick / close here (scripts\windows\snap-picker.ahk reads SNAP_PICKER_LOG at start)
         # and the multi-window layouts one line per press (lib\snap-split.ahk reads SNAP_SPLIT_LOG at start)
-        # and the saved arrangements one line per press and their slots in a file of their own (lib\snap-save.ahk)
+        # and the saved arrangements one line per press and their slots in a file of their own (scripts\windows\snap-save.ahk)
         winvm gui --detach "set SNAP_PICKER_LOG=C:\\ahk-gordon\\out\\picker.jsonl&& set SNAP_SPLIT_LOG=C:\\ahk-gordon\\out\\split.jsonl&& set SNAP_SAVE_LOG=C:\\ahk-gordon\\out\\save.jsonl&& set SNAP_SAVE_FILE=C:\\ahk-gordon\\run\\saved-arrangements.ini&& set SNAP_EDITOR_LOG=C:\\ahk-gordon\\out\\editor.jsonl&& set AHK_SCRIPT_LOG=C:\\ahk-gordon\\out\\scripts.jsonl&& $AHK C:\\ahk-gordon\\main.ahk" ;;
   main-stop) stop_main ;;
   shot) mkdir -p "$ART"; winvm screenshot "$ART/$1.png" ;;

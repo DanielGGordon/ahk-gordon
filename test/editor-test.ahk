@@ -26,8 +26,8 @@
 #Include lib\winprobe.ahk
 #Include ..\lib\snap.ahk
 #Include ..\lib\snap-split.ahk
-#Include ..\lib\shortcut-editor.ahk
-#Include ..\lib\snap-keyboard.ahk
+#Include ..\scripts\shortcuts\shortcut-editor.ahk
+#Include ..\scripts\shortcuts\snap-keyboard.ahk
 #Include ..\keyboard-keys.ahk
 
 FAILS := 0, CHECKS := 0

@@ -1,6 +1,6 @@
 #Requires AutoHotkey v2.0
 #SingleInstance Off
-; save-keys.ahk -- the saved arrangements (lib\snap-save.ahk) through a RUNNING C:\ahk-gordon\main.ahk
+; save-keys.ahk -- the saved arrangements (scripts\windows\snap-save.ahk) through a RUNNING C:\ahk-gordon\main.ahk
 ; (test/vm.sh main): the real Ctrl+Win+Alt+F1..F3 / F5..F7, pressed from this separate process as a keyboard
 ; presses them, timed from here. Shares no code with lib\: the harness reads the windows, the stacking, the
 ; foreground window, the file and the log with its own code (docs/layouts-save-design.md section 13).
@@ -1122,7 +1122,7 @@ ClosePopups() {
 }
 
 ; SetForegroundWindow with this thread's input attached to the foreground window's thread, as the restore
-; does it (lib\snap-save.ahk _ForegroundAttached, written again here)
+; does it (scripts\windows\snap-save.ahk _ForegroundAttached, written again here)
 AttachedActivate(h) {
     fg := DllCall("GetForegroundWindow", "ptr")
     ft := DllCall("GetWindowThreadProcessId", "ptr", fg, "ptr", 0, "uint"), me := DllCall("GetCurrentThreadId", "uint")

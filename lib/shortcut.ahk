@@ -12,7 +12,7 @@
 
 class Shortcut {
     static Bound := []               ; every shortcut the bind functions registered, as Hotkey() strings
-    ; Id -> {hotkey, action}: the chords keyboard-keys.ahk bound (KeyboardKeysBind, lib\snap-keyboard.ahk), with
+    ; Id -> {hotkey, action}: the chords keyboard-keys.ahk bound (KeyboardKeysBind, scripts\shortcuts\snap-keyboard.ahk), with
     ; the name of the function each one calls. Kept apart from Bound, which the shortcut editor compares with
     ; the rows of hotkeys.ahk; the editor reads this map to warn before a row of hotkeys.ahk takes one of them.
     static Keyboard := Map()

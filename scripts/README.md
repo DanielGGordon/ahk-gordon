@@ -1,4 +1,9 @@
-# scripts/: one file per script
+# Keyboard scripts
+
+[All shortcuts](../README.md) · [Window layouts](windows/README.md) · [Shortcut editor](shortcuts/README.md) · [Script keys and updates](../docs/scripts.md)
+
+The rules below apply to the `.ahk` files directly in this folder. The subfolders contain
+the window features and shortcut handlers loaded by [main.ahk](../main.ahk).
 
 This folder holds the small AutoHotkey v2 scripts that Dan's keyboard keys run: "pause whatever is playing
 in Chrome", "type today's date", and the like. Each script is one function in one file, and each has a key:
@@ -149,7 +154,7 @@ ScriptKeysBind(ScriptKeys)
 - Every include has exactly one row and every row one include; no chord twice. A new script's include goes
   right after the last include line, its row right before the `]` line; the file ends with a newline.
 
-`ScriptKeysBind` (`lib\script-keyboard.ahk`) binds **each row on its own**: a row whose function is not a
+`ScriptKeysBind` (`scripts\shortcuts\script-keyboard.ahk`) binds **each row on its own**: a row whose function is not a
 `Script_` function, whose chord has no modifiers or repeats another row, or whose chord `hotkeys.ahk` or
 `keyboard-keys.ahk` already binds is skipped and named in a tooltip at start; the other rows still work.
 

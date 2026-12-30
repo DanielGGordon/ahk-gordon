@@ -649,8 +649,10 @@ ahk-gordon/
                         MonitorInfo, Placement get/set, DWM get/set, QPC, InPhysicalPixels(fn). Reusable.
     snap.ahk            #Include win32.ahk; class Snap (settings, ToCell, tracking, hook, re-check) and
                         the global Snap* wrappers and SnapBindHotkeys
-    snap-picker.ahk     the layout picker (picker-design.md)
     snap-split.ahk      the multi-window layouts, class SnapSplit and SnapSplit* (section 19)
+  scripts/windows/
+    snap-picker.ahk     the layout picker (picker-design.md)
+    snap-save.ahk       saved arrangements (layouts-save-design.md)
   test/
     README.md           how to run everything (exists; extend)
     vm.sh               host helper: sync, run, screenshot (exists). Add: sync main.ahk, hotkeys.ahk and
@@ -820,7 +822,7 @@ all of them (`monitor` argument, the tracked-window map).
 Multi-window layouts (one key fills the screen with the last few windows) now exist too: section 19.
 
 The on-screen grid picker that was listed here now exists: **Ctrl+Win+Alt+Space** opens the layout picker,
-`lib/snap-picker.ahk`, specified in [`picker-design.md`](picker-design.md). It adds three things to this
+`scripts/windows/snap-picker.ahk`, specified in [`picker-design.md`](picker-design.md). It adds three things to this
 library: `Snap.GroupRows` / `Snap.Groups` (which layout families the picker shows as their own tiles and
 which as a grid that opens on a second click), and `Snap.Resolve`, a hook in step 3 of `_Place` that lets a
 snap key pressed while the picker's panel is the active window snap the picker's target instead. Its tests:

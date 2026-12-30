@@ -1,6 +1,6 @@
 #Requires AutoHotkey v2.0
 #SingleInstance Off
-; script-keys-test.ahk -- script-keys.ahk, the scripts in scripts\ and their binder (lib\script-keyboard.ahk) in
+; script-keys-test.ahk -- script-keys.ahk, the scripts in scripts\ and their binder (scripts\shortcuts\script-keyboard.ahk) in
 ; process, no window, no key pressed. Loads what main.ahk loads, in main.ahk's order, so every clash with
 ; hotkeys.ahk and keyboard-keys.ahk shows. The files are also read as text with the exact grammar Keymap Studio
 ; and the AHK forge use (scripts\README.md), never with the binder's code.
@@ -22,12 +22,12 @@
 ;           and the real scripts\Update.ahk and scripts\PauseChrome.ahk
 #Include lib\script-test.ahk
 #Include ..\lib\snap.ahk
-#Include ..\lib\snap-picker.ahk
+#Include ..\scripts\windows\snap-picker.ahk
 #Include ..\lib\snap-split.ahk
-#Include ..\lib\snap-save.ahk
-#Include ..\lib\snap-keyboard.ahk
-#Include ..\lib\shortcut-editor.ahk
-#Include ..\lib\script-keyboard.ahk
+#Include ..\scripts\windows\snap-save.ahk
+#Include ..\scripts\shortcuts\snap-keyboard.ahk
+#Include ..\scripts\shortcuts\shortcut-editor.ahk
+#Include ..\scripts\shortcuts\script-keyboard.ahk
 #Include ..\lib\update.ahk
 #Include ..\lib\clipboard-history.ahk
 #Include ..\hotkeys.ahk

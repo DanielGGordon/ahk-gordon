@@ -6,7 +6,7 @@ arrangements ([`layouts-save-design.md`](layouts-save-design.md)). This is the b
 window that lists every shortcut of this repo, changes them by pressing the new keys, writes them into
 `hotkeys.ahk` and restarts the script.
 
-**Status: built** (`lib/shortcut.ahk`, `lib/shortcut-editor.ahk`), tested on the VM with `test/editor-keys.ahk`
+**Status: built** (`lib/shortcut.ahk`, `scripts/shortcuts/shortcut-editor.ahk`), tested on the VM with `test/editor-keys.ahk`
 (the real window through `main.ahk`) and `test/editor-test.ahk` (reader, writer, findings in process).
 Section 16 says where the build differs from this specification and what it measured. Three hard points
 were measured on the VM before the build (section 12): recording a whole chord without Windows or the script
@@ -795,7 +795,7 @@ Apply. The attribute is taken off the `.bak` before and after the copy.
 (measured: exit code 0 for `Hotkey("^#!Lefft", ...)`), and then the new instance has already replaced the
 old one. So the new instance guards its own start:
 
-- `lib/shortcut-editor.ahk` is included before `hotkeys.ahk`. Its top-level code reads and **deletes**
+- `scripts/shortcuts/shortcut-editor.ahk` is included before `hotkeys.ahk`. Its top-level code reads and **deletes**
   `hotkeys.ahk.applied`. The marker counts only if it is younger than 30 s and its size and checksum match
   the `hotkeys.ahk` on disk. If it counts, the instance is **armed**: an `OnError` function is registered.
 - `ShortcutEditorBind`, the last line of `hotkeys.ahk`, means the start worked: disarm, and show the
@@ -846,10 +846,10 @@ close. Saved arrangements are in their file and survive.
 
 ```
 lib/shortcut.ahk          new. class Shortcut (section 4.3). Included by lib/snap.ahk
-lib/shortcut-editor.ahk   new. #Include snap-picker.ahk; class ShortcutEditor; ShortcutEditorBind()
+scripts/shortcuts/shortcut-editor.ahk   new. #Include snap-picker.ahk; class ShortcutEditor; ShortcutEditorBind()
 lib/snap.ahk, snap-split.ahk, snap-save.ahk, snap-picker.ahk      the bind functions and hints (section 4.3)
 hotkeys.ahk               + the section below; three comments reworded; one header line
-main.ahk                  + #Include lib\shortcut-editor.ahk before hotkeys.ahk
+main.ahk                  + #Include scripts\shortcuts\shortcut-editor.ahk before hotkeys.ahk
 .gitignore                + /hotkeys.ahk.bak  /hotkeys.ahk.tmp  /hotkeys.ahk.applied
 test/editor-test.ahk      new. In process: reader, writer, findings, geometry, pixels
 test/editor-keys.ahk      new. Separate process against a running main.ahk: the key, capture, Apply, restart

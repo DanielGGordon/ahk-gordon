@@ -19,8 +19,9 @@ ImagePicker(pid) {
         throw Error("Standalone Win+V failed",, WinGetTitle("A") " picker " WinExist("Clipboard history") " child " ProcessExist(pid))
     Sleep(200)
     CoordMode("Pixel", "Client")
-    if PixelGetColor(80, 120) != 0x21865C
-        throw Error("Thumbnail pixel mismatch",, Format("{:06X}", PixelGetColor(80, 120)))
+    ; The time filter can move the first row. Look within its preview column.
+    if !PixelSearch(&x, &y, 35, 85, 135, 220, 0x21865C)
+        throw Error("Thumbnail pixel mismatch")
     return h
 }
 
