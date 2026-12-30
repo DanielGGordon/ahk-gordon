@@ -1,0 +1,5 @@
+t1	Notepad, Font Viewer (the window titled "Arial (OpenType)") and Registry Editor are open. Using the layout picker, put Notepad in the left third of the screen, Font Viewer in the centre third and Registry Editor in the right third (three equal columns).
+t2	Notepad is maximized. Using the layout picker's Quarters grid, put Notepad in the top-right quarter of the screen.
+t3	The Font Viewer window (titled "Arial (OpenType)") is minimized. Bring it back and put it in the right two-thirds of the screen.
+t4	Put Notepad in the bottom half of the screen and the Font Viewer window (titled "Arial (OpenType)") in the top half.
+t5	Arrange Notepad, Font Viewer (the window titled "Arial (OpenType)") and Registry Editor as three columns 25% / 50% / 25% of the screen width, with Notepad in the 50% middle column. Which of the other two goes left or right does not matter.
