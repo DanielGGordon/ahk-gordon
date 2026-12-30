@@ -11,7 +11,7 @@ class ClipboardHistory {
     static Items := [], Paused := false, Sequence := 0
     static Loading := true, Pending := 0
     static Panel := 0, Target := 0, Rows := [], Matches := [], Cur := 1, Top := 1
-    static Combining := false
+    static Combining := false, Serial := 0
 
     static Start(hk) {
         ; Use the keyboard hook so the shell never receives its reserved Win+V.
@@ -57,6 +57,10 @@ class ClipboardHistory {
                 ; Pin names start with a UTC time: when copied, or when pinned in older versions.
                 clip.Time := RegExMatch(path, "\\(\d{14})-[^\\]*$", &m) && IsTime(m[1]) ? m[1]
                     : DateAdd(FileGetTime(path), DateDiff(A_NowUTC, A_Now, "s"), "s")
+                ; Older pins have a tick count in this position. New pins store copy order.
+                if RegExMatch(path, "\\[0-9]{14}-([0-9]{1,15})-[0-9]+\.pin$", &seq)
+                    clip.Order := Integer(seq[1])
+                this.Serial := Max(this.Serial, clip.Order)
                 this.Insert(clip)
             } catch
                 failed := true
@@ -102,17 +106,19 @@ class ClipboardHistory {
     ; Items stay newest first, by copy time.
     static Insert(clip) {
         i := 1
-        while i <= this.Items.Length && this.Items[i].Time > clip.Time
+        while i <= this.Items.Length && (this.Items[i].Time > clip.Time
+            || (this.Items[i].Time = clip.Time && this.Items[i].Order > clip.Order))
             i++
         this.Items.InsertAt(i, clip)
     }
 
     ; Promote an exact repeat (including its pin). Never evict a pin.
     static Remember(clip) {
+        clip.Order := ++this.Serial
         for i, old in this.Items {
             if old = clip || old.Same(clip) {
                 this.Items.RemoveAt(i)
-                old.Touch(clip.Time)
+                old.Touch(clip.Time, clip.Order)
                 clip := old
                 break
             }
@@ -471,7 +477,7 @@ class ClipboardClip {
         for _, data in parts
             this.Size += data.Size
         this.File := ""
-        this.Time := A_NowUTC ; when copied
+        this.Time := A_NowUTC, this.Order := 0 ; when copied and order within that second
         this.Text := parts.Has("Text") ? StrGet(parts["Text"], parts["Text"].Size // 2, "UTF-16") : ""
         this.Kind := parts.Has("Bitmap") || parts.Has("PNG") ? "Image" : parts.Has("HTML") ? "HTML" : parts.Has("RTF") ? "Rich text" : "Text"
     }
@@ -496,11 +502,11 @@ class ClipboardClip {
     }
 
     ; Copied again. A pin keeps its time in the file name, so rename it to match.
-    Touch(time) {
-        this.Time := time
+    Touch(time, order) {
+        this.Time := time, this.Order := order
         if this.File = ""
             return
-        path := RegExReplace(this.File, "\\\d{14}(-[^\\]*)$", "\" time "$1")
+        path := RegExReplace(this.File, "\\\d{14}-\d+(-[^\\]*)$", "\" time "-" Format("{:015}", order) "$1")
         if path != this.File
             try FileMove(this.File, path), this.File := path
     }
@@ -623,7 +629,7 @@ class ClipboardClip {
 
     Pin(dir) {
         DirCreate(dir)
-        path := dir "\" this.Time "-" A_TickCount "-" Random(100000, 999999) ".pin"
+        path := dir "\" this.Time "-" Format("{:015}", this.Order) "-" Random(100000, 999999) ".pin"
         data := ClipboardClip.Protect(this.Pack(true))
         try {
             f := FileOpen(path ".tmp", "w", "UTF-8-RAW")

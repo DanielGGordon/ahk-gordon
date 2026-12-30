@@ -57,8 +57,12 @@ ReadmeShots() {
         ch.PinDir := dir
         ch.Remember(dark)
         ch.Remember(TextClip("https://github.com/DanielGGordon/ahk-gordon"))
+        ; The screenshot was taken earlier. Simulate copying it now, after the URL.
+        light.Time := A_NowUTC
         ch.Remember(light)
         ch.Remember(TextClip("Press Ctrl+Win+Alt+Space to choose a layout."))
+        for i, clip in ch.Items
+            clip.Time := DateAdd(A_NowUTC, -(i - 1) * 7, "m")
         WinActivate(target.Hwnd)
         ch.Toggle()
         Shot(ch.Panel.Hwnd, "clipboard-1-history")
@@ -73,6 +77,8 @@ ReadmeShots() {
         for line in ["Pick a date", "Book the room", "Send invitations", "Confirm speakers", "Draft the agenda",
             "Collect slides", "Check the projector", "Print name tags", "Share the agenda"]
             ch.Remember(TextClip(line))
+        for i, clip in ch.Items
+            clip.Time := DateAdd(A_NowUTC, -(i - 1) * 7, "m")
         WinActivate(target.Hwnd)
         ch.Toggle()
         Sleep(180)

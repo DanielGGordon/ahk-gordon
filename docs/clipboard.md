@@ -74,8 +74,9 @@ data regardless of thumbnail size. An exact repeat moves to the top.
 
 **Storage and privacy.** History starts when the script starts. It stays in memory until exit or
 reload, except for pins. Pins are encrypted with Windows DPAPI for the current user under
-`%LOCALAPPDATA%\ahk-gordon\pins`. The filename includes the UTC copy time. For pins from older versions this is the time they were pinned. Unpinning removes the saved file. Clearing this list
-leaves the current system clipboard alone. The script has no sync or network calls. It skips
+`%LOCALAPPDATA%\ahk-gordon\pins`. The filename includes the UTC copy time and a sequence
+number so clips copied in the same second stay in order. Older versions recorded the time
+you pinned each clip. Unpinning removes the saved file. Clearing this list leaves the current system clipboard alone. The script has no sync or network calls. It skips
 copies marked private with [Windows' clipboard exclusion flags](https://learn.microsoft.com/en-us/windows/win32/dataxchg/clipboard-formats)
 and marks its own pastes for exclusion. Other copies can include passwords. Use **Pause clipboard
 history** in the tray before copying sensitive data. Windows' own history and cross-device sync

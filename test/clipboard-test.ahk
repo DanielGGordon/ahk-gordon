@@ -154,6 +154,28 @@ TestHistory() {
             && ClipboardClip.Available(ClipboardClip.Exclude), "numbered paste preserves privacy flags")
         ch.Remember(ClipboardClip(Map("Text", Bytes("earlier note"))))
         CheckClip(ch.Items[1].File && FileExist(ch.Items[1].File) && ch.Items[1].Time > oldClip.Time, "copying a pin again refreshes its time")
+        ch.Items[1].Unpin()
+        ch.Items := []
+        left := ClipboardClip(Map("Text", Bytes("A")))
+        right := ClipboardClip(Map("Text", Bytes("B")))
+        right.Time := left.Time
+        ch.Remember(left), ch.Remember(right)
+        left.Pin(ch.PinDir), right.Pin(ch.PinDir)
+        ch.Items := []
+        ch.LoadPins()
+        CheckClip(ch.Items[1].Text == "B" && ch.Items[2].Text == "A", "same-second pins retain copy order on reload")
+        left.Unpin(), right.Unpin()
+        right.Pin(ch.PinDir), left.Pin(ch.PinDir)
+        ch.Items := []
+        ch.LoadPins()
+        CheckClip(ch.Items[1].Text == "B" && ch.Items[2].Text == "A", "pinning in reverse order also preserves copy order")
+        WinActivate(w.Hwnd)
+        ch.Toggle()
+        Sleep(100)
+        ch.ToggleCombine()
+        ch.Combine(2)
+        Sleep(200)
+        CheckClip(A_Clipboard == "A`r`nB", "paste reloaded pins in copy order")
     } finally {
         ch.Paused := true
         A_Clipboard := old
