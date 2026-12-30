@@ -26,3 +26,4 @@ if UseUiAccess && !InStr(A_AhkPath, "_UIA") && !A_Args.Length {
 #Include hotkeys.ahk
 #Include keyboard-keys.ahk
 #Include script-keys.ahk
+#Include scripts\capture\start.ahk

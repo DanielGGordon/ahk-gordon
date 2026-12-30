@@ -36,7 +36,7 @@ sync() {
   cp "$ROOT"/*.ps1 "$stage/ahk-gordon/test/" 2>/dev/null || true
   cp -r "$ROOT/lib" "$stage/ahk-gordon/test/"
   [ ! -d "$ROOT/scripts" ] || cp -r "$ROOT/scripts" "$stage/ahk-gordon/test/"
-  cp "$REPO/main.ahk" "$REPO/hotkeys.ahk" "$REPO/keyboard-keys.ahk" "$stage/ahk-gordon/"
+  cp "$REPO/Install.ahk" "$REPO/main.ahk" "$REPO/hotkeys.ahk" "$REPO/keyboard-keys.ahk" "$stage/ahk-gordon/"
   [ ! -f "$REPO/script-keys.ahk" ] || cp "$REPO/script-keys.ahk" "$stage/ahk-gordon/"
   cp -r "$REPO/lib" "$stage/ahk-gordon/"
   [ ! -d "$REPO/scripts" ] || cp -r "$REPO/scripts" "$stage/ahk-gordon/"

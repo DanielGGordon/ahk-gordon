@@ -6,17 +6,22 @@ Windows shortcuts for clipboard history, window layouts and everyday tasks. Ever
 
 ## Get started
 
-1. Install AutoHotkey v2 and [clone this repository](https://github.com/DanielGGordon/ahk-gordon).
-2. Double-click [main.ahk](main.ahk). To run it at sign-in, put a shortcut to it in `shell:startup`.
-3. Copy something and press **Win+V**, or press **Ctrl+Win+Alt+Space** to place a window.
+1. Install [AutoHotkey v2](https://www.autohotkey.com/), [download the ZIP](https://github.com/DanielGGordon/ahk-gordon/archive/refs/heads/main.zip) and choose **Extract All**.
+2. Double-click [Install.ahk](Install.ahk). Check the features you want and choose **Install and run**.
+3. To change your selection, right-click the tray icon and choose **Choose scripts**.
 
-For **clipboard history alone**, [save this single script](https://raw.githubusercontent.com/DanielGGordon/ahk-gordon/main/lib/clipboard-history.ahk) and double-click it. Run either the standalone script or `main.ahk`.
+<img src="docs/screenshots/install.png" width="380" alt="Installer with clipboard history, ScreenSnappy, the layout picker and shortcut editor checked">
+
+*All choices start unchecked. You can also start your shortcuts at sign-in.* [Installation, updates and removal](docs/install.md)
+
+For the full Git checkout, run [main.ahk](main.ahk) directly. For a single script, save [clipboard history](https://raw.githubusercontent.com/DanielGGordon/ahk-gordon/main/lib/clipboard-history.ahk) or [ScreenSnappy](https://raw.githubusercontent.com/DanielGGordon/ahk-gordon/main/scripts/capture/ScreenSnappy.ahk). Run one copy of each feature.
 
 ## Shortcuts
 
 | Default keys | Action |
 | --- | --- |
 | Win+V | [Search and paste recent text and pictures](#clipboard-history) |
+| PrtSc or Win+Shift+S | [Capture and annotate the screen](scripts/capture/README.md) |
 | Ctrl+Win+Alt+Space | [Pick a window layout](scripts/windows/README.md#layout-picker) |
 | Ctrl+Win+Alt+Arrow | [Snap the active window to half the screen](scripts/windows/README.md#snap-one-window) |
 | Ctrl+Win+Alt+1 through 6 | [Arrange recent windows](scripts/windows/README.md#arrange-several-windows) and press again to rotate them |
@@ -25,7 +30,7 @@ For **clipboard history alone**, [save this single script](https://raw.githubuse
 | Ctrl+Win+Alt+S | [Edit shortcuts](scripts/shortcuts/README.md) |
 | Ctrl+Shift+Win+F13 | [Pause Chrome](scripts/PauseChrome.ahk) from any window |
 | Ctrl+Shift+Win+F14 | [Unzip the latest download](scripts/UnzipLatestDownload.ahk) into the open Explorer folder |
-| Ctrl+Shift+F24 | [Update from GitHub](docs/scripts.md#update-from-github) and restart |
+| Ctrl+Shift+F24 | [Update from GitHub](docs/scripts.md#update-from-github) and restart (Git checkout only) |
 
 ## Clipboard history
 
@@ -38,6 +43,15 @@ Press **Win+V** where you want to paste. Click a clip or use **↑ / ↓** and *
 
 History stays local. Only pins are saved to disk. Windows clipboard history and sync have separate settings.
 [Clipboard shortcuts, limits and privacy](docs/clipboard.md)
+
+## Capture a screenshot and copy its text
+
+| [ScreenSnappy](scripts/capture/README.md) | [Read text from a picture](docs/clipboard.md#read-text-from-pictures) |
+| --- | --- |
+| ![ScreenSnappy editor with a red arrow and a black box hiding a computer name](docs/screenshots/screensnappy-editor.png) | ![Win+V finds a picture of a conference schedule by the word workshop](docs/screenshots/clipboard-4-ocr.png) |
+| **PrtSc** lets you drag a region or click a window. Draw an arrow or press **B** to cover details. **Esc** finishes editing. | Press **Win+V** and search for words in a screenshot. **Ctrl+O** pastes the words. **Enter** pastes the picture. |
+
+Windows reads pictures locally. ScreenSnappy separately keeps up to 100 PNGs in `%TEMP%\ScreenSnappy`.
 
 ## Window layouts and shortcut editor
 
