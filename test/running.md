@@ -15,7 +15,8 @@ They leave the system clipboard and existing pins alone. On a Windows 11 VM at 1
 winvm up
 winvm lock -- test/vm.sh run readme-shots.ahk
 winvm lock -- test/vm.sh run installer-test.ahk shots
-for name in install clipboard-1-history clipboard-2-images clipboard-3-batch clipboard-4-ocr picker-1-layouts picker-2-sixths; do
+winvm lock -- test/vm.sh run zip-update.ahk shots
+for name in install update clipboard-1-history clipboard-2-images clipboard-3-batch clipboard-4-ocr picker-1-layouts picker-2-sixths; do
     winvm pull "C:/ahk-gordon/out/$name.png" "docs/screenshots/$name.png"
 done
 winvm down
@@ -39,6 +40,7 @@ tests in `save-test.ahk model,file` run without browsers or network access.
 
 ```bash
 winvm up
+winvm lock -- test/vm.sh run zip-update.ahk            # local ZIP, cancellation, selection, startup rollback
 winvm lock -- test/vm.sh run installer-test.ahk        # isolated install, sign-in, reselect, ScreenSnappy
 winvm lock -- test/vm.sh run clipboard-ocr.ahk         # installed OCR language, real images and pastes
 winvm lock -- test/vm.sh run clipboard-test.ahk        # formats, privacy, pins, limits, paste

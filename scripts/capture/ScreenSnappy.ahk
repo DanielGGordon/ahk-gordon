@@ -6,9 +6,14 @@
 ;   Alt+PrtSc              capture the active window
 ; Every capture and every edit goes on the clipboard straight away.
 
+verifyStart := A_Args.Length = 2 && A_Args[1] = "--verify-managed"
+if verifyStart
+    OnError(CaptureStartError)
+CaptureStartError(*) => ExitApp(1)
+
 DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")  ; per-monitor v2: work in real pixels
 GdipStartup()
-if A_Args.Length = 2 && A_Args[1] = "--managed" {
+if verifyStart || (A_Args.Length = 2 && A_Args[1] = "--managed") {
     A_IconHidden := true
     parentProcess := DllCall("OpenProcess", "uint", 0x100000, "int", false, "uint", Integer(A_Args[2]), "ptr")
     if !parentProcess
@@ -38,6 +43,11 @@ ArrowColor := 0xFFE8231F  ; ARGB
 ArrowWidth := 6           ; pixels of the captured image
 Theme := AppTheme()       ; editor chrome, in Windows' light or dark app mode
 Accent := AccentColor()   ; the user's accent colour, ARGB: the overlay's selection frame
+
+if verifyStart {
+    OnError(CaptureStartError, 0)
+    DllCall("SetProp", "ptr", A_ScriptHwnd, "str", "ahk-gordon.ready", "ptr", 1)
+}
 
 $PrintScreen::Picker.Start()
 #+s::Picker.Start()

@@ -28,6 +28,8 @@ Dan chose. The convention, the exact file formats and the test contract are in
 
 ## Update from GitHub
 
+Installed from a ZIP? Use [Check for updates](install.md#update-without-git) in the tray. The steps below apply to a Git checkout.
+
 **The Update key: Ctrl+Shift+F24** (also the tray item "Update from GitHub"; in the Studio "Update AHK
 scripts"). Nothing new reaches this PC until it is pressed: there is no check at start and no timer. It
 (`lib\update.ahk`):

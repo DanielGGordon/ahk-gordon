@@ -1,12 +1,26 @@
 #Requires AutoHotkey v2.0
-#SingleInstance Force
+#SingleInstance Ignore
 #Include %A_LineFile%\..\lib\shortcut.ahk
+#Include %A_LineFile%\..\scripts\shortcuts\zip-update.ahk
 ; Run from an extracted ZIP or from the installed tray menu. Never edit the Git checkout.
 if A_LineFile = A_ScriptFullPath {
     SetWorkingDir(A_Temp)
-    try ShortcutSetup().Show()
-    catch as e {
-        MsgBox(e.Message "`n`nExtract the whole download before running Install.ahk.", "ahk-gordon", "Iconx")
+    mode := A_Args.Length ? A_Args[1] : ""
+    try {
+        setup := ShortcutSetup()
+        if mode = "--check" {
+            ZipUpdate.Check(setup)
+            ExitApp(0)
+        }
+        if mode = "--apply-update" {
+            setup.Update()
+            ExitApp(0)
+        }
+        setup.Show()
+    } catch as e {
+        hint := mode = "--check" ? "You can also extract a fresh ZIP and run Install.ahk."
+            : mode = "--apply-update" ? "The update could not be installed." : "Extract the whole download before running Install.ahk."
+        MsgBox(e.Message "`n`n" hint, "ahk-gordon", "Iconx")
         ExitApp(1)
     }
 }
@@ -36,6 +50,27 @@ class ShortcutSetup {
             this.Tools[id] := {name: m[2], key: m[1]}
             this.Features.Push([id, label, Shortcut.Text(m[1]), file])
         }
+    }
+
+    ; Restore the user's exact selection. A missing enabled feature needs a manual choice.
+    Update() {
+        if !FileExist(this.Profile) || this.Source = this.Dest
+            throw Error("No installed selection to update.")
+        chosen := Map()
+        for line in StrSplit(IniRead(this.Profile, "Features"), "`n", "`r") {
+            pair := StrSplit(line, "=")
+            if pair.Length = 2 && pair[2] = "1"
+                chosen[pair[1]] := true
+        }
+        available := Map()
+        for row in this.Features
+            available[row[1]] := true
+        for id in chosen
+            if !available.Has(id)
+                throw Error("A selected feature is no longer available. Run the new installer to review your choices.")
+        if !chosen.Count
+            throw Error("No shortcuts are selected.")
+        this.Install(chosen, false, true)
     }
 
     Show() {
@@ -135,7 +170,6 @@ class ShortcutSetup {
             if id = "header" || id = "modifier" || chosen.Has(id)
                 active .= settings[id]
         }
-        FileCopy(source, stage "\defaults.ahk", true)
         FileOpen(stage "\settings.ahk", "w", "UTF-8").Write(all)
         FileOpen(stage "\hotkeys.ahk", "w", "UTF-8").Write(active)
     }
@@ -166,29 +200,56 @@ class ShortcutSetup {
             s .= "#Include scripts\shortcuts\script-keyboard.ahk`nScriptKeysBind([`n" rows "])`n" actions
         if chosen.Has("capture")
             s .= "#Include scripts\capture\start.ahk`n"
-        return s
+        return s "InstalledReady()`n"
+    }
+
+    ; Keep the updater and installer in agreement about which files are distributed.
+    static Payload(source) {
+        files := ["Install.ahk", "defaults.ahk", "keyboard-keys.ahk", "script-keys.ahk", "scripts\capture\LICENSE"]
+        for folder in ["lib", "scripts"] {
+            loop files source "\" folder "\*.ahk", "FR"
+                files.Push(SubStr(A_LoopFileFullPath, StrLen(source) + 2))
+        }
+        return files
     }
 
     Stage(stage, chosen) {
         DirCreate(stage "\scripts\capture")
         if FileExist(this.Profile)
             DirCopy(this.Dest, stage, true)
-        for name in ["Install.ahk", "keyboard-keys.ahk", "script-keys.ahk", "scripts\capture\LICENSE"]
-            FileCopy(this.Source "\" name, stage "\" name, true)
-        for folder in ["lib", "scripts"] {
-            loop files this.Source "\" folder "\*.ahk", "FR" {
-                dest := stage SubStr(A_LoopFileFullPath, StrLen(this.Source) + 1)
-                SplitPath(dest,, &parent)
-                DirCreate(parent)
-                FileCopy(A_LoopFileFullPath, dest, true)
-            }
+        for file in ShortcutSetup.Payload(this.Source) {
+            from := file = "defaults.ahk" && this.Source != this.Dest ? "hotkeys.ahk" : file
+            SplitPath(stage "\" file,, &parent)
+            DirCreate(parent)
+            FileCopy(this.Source "\" from, stage "\" file, true)
         }
         this.WriteSettings(stage, chosen)
         FileOpen(stage "\main.ahk", "w", "UTF-8").Write(this.Entry(chosen))
         for row in this.Features
             IniWrite(chosen.Has(row[1]), stage "\selection.ini", "Features", row[1])
-        if RunWait('"' A_AhkPath '" /ErrorStdOut /Validate "' stage '\main.ahk"', stage, "Hide")
-            throw Error("AutoHotkey could not validate this selection. Check the downloaded files and shortcut settings.")
+        this.Validate(stage "\main.ahk")
+        if chosen.Has("capture")
+            this.Validate(stage "\scripts\capture\ScreenSnappy.ahk")
+    }
+
+    Validate(path) {
+        SplitPath(path,, &folder)
+        ; A load-time warning can open a hidden dialog even with /ErrorStdOut.
+        ; Fail validation instead of leaving the installer stuck behind that dialog.
+        local pid := 0, started := A_TickCount, aborted := false
+        SetTimer(CheckValidator, 150)
+        try {
+            if RunWait('"' A_AhkPath '" /ErrorStdOut /Validate "' path '"', folder, "Hide", &pid) || aborted
+                throw Error("AutoHotkey could not validate this selection. Check the downloaded files and shortcut settings.")
+        } finally SetTimer(CheckValidator, 0)
+
+        CheckValidator() {
+            DetectHiddenWindows(true)
+            if pid && (WinExist("ahk_class #32770 ahk_pid " pid) || A_TickCount - started > 30000) {
+                aborted := true
+                try ProcessClose(pid)
+            }
+        }
     }
 
     Stop() {
@@ -206,14 +267,34 @@ class ShortcutSetup {
         return true
     }
 
-    Start() {
-        Run('"' A_AhkPath '" "' this.Dest '\main.ahk"', this.Dest,, &pid)
-        return pid
+    ; Window properties disappear with the process, so a previous start cannot
+    ; signal success. ScreenSnappy must finish its own startup too.
+    Start(verify := false, capture := false) {
+        args := verify ? " --verify-start" : ""
+        Run('"' A_AhkPath '" "' this.Dest '\main.ahk"' args, this.Dest,, &pid)
+        if !verify
+            return pid
+        DetectHiddenWindows(true)
+        loop 200 {
+            if !ProcessExist(pid)
+                break
+            if Ready("ahk_class AutoHotkey ahk_pid " pid)
+                && (!capture || Ready(this.Dest "\scripts\capture\ScreenSnappy.ahk - AutoHotkey ahk_class AutoHotkey"))
+                return pid
+            Sleep(50)
+        }
+        this.Stop()
+        throw Error("The new shortcuts did not finish starting.")
+
+        Ready(title) {
+            hwnd := WinExist(title)
+            return hwnd && DllCall("GetProp", "ptr", hwnd, "str", "ahk-gordon.ready", "ptr")
+        }
     }
 
-    Install(chosen, signIn) {
+    Install(chosen, signIn, updating := false) {
         dest := this.Dest, stage := dest ".new-" ProcessExist(), backup := dest ".old-" ProcessExist()
-        if FileExist(this.Startup) && !this.StartsAtLogin() && signIn
+        if signIn && FileExist(this.Startup) && !this.StartsAtLogin()
             throw Error("A different sign-in shortcut already uses this name.",, this.Startup)
         if (DirExist(dest) && !FileExist(this.Profile)) || DirExist(stage) || DirExist(backup)
             throw Error("Installation folder already exists without a matching profile.",, dest)
@@ -224,14 +305,16 @@ class ShortcutSetup {
                 if DirExist(dest)
                     DirMove(dest, backup)
                 DirMove(stage, dest)
-                DirCreate(this.Menu)
-                for name, file in Map("Run shortcuts", "main.ahk", "Choose scripts", "Install.ahk")
-                    FileCreateShortcut(A_AhkPath, this.Menu "\" name ".lnk", dest, '"' dest "\" file '"')
-                if signIn
-                    FileCreateShortcut(A_AhkPath, this.Startup, dest, '"' dest '\main.ahk"')
-                else if this.StartsAtLogin()
-                    FileDelete(this.Startup)
-                pid := this.Start()
+                if !updating {
+                    DirCreate(this.Menu)
+                    for name, file in Map("Run shortcuts", "main.ahk", "Choose scripts", "Install.ahk")
+                        FileCreateShortcut(A_AhkPath, this.Menu "\" name ".lnk", dest, '"' dest "\" file '"')
+                    if signIn
+                        FileCreateShortcut(A_AhkPath, this.Startup, dest, '"' dest '\main.ahk"')
+                    else if this.StartsAtLogin()
+                        FileDelete(this.Startup)
+                }
+                pid := this.Start(updating, chosen.Has("capture"))
             } catch as e {
                 if !DirExist(stage) && DirExist(dest)
                     DirMove(dest, stage)
