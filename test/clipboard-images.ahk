@@ -70,6 +70,7 @@ ReceiveBitmap(wp, lp, msg, hwnd) {
 delivered := false
 OnMessage(0x100, ReceiveBitmap)
 RunImageTest() {
+    global delivered
     path := A_Temp "\clipboard-picture-" ProcessExist()
     DirCreate(path)
     EnvSet("LOCALAPPDATA", path)
@@ -100,6 +101,20 @@ RunImageTest() {
         A_Clipboard := "replacement"
         pid := StartHistory(script, 300) ; Win+V during a large pin load
         WinActivate(target.Hwnd)
+        panel := ImagePicker(pid)
+        button := RectOf(ControlGetHwnd("Copy", panel))
+        CoordMode("Mouse", "Screen")
+        Click(button.l + button.w // 2, button.t + button.h // 2)
+        if !WinWaitActive(target.Hwnd,, 3) || delivered
+            throw Error("Copy should close without pasting")
+        Sleep(250)
+        if delivered
+            throw Error("Copy sent Ctrl+V")
+        SendEvent("^v")
+        Sleep(300)
+        if !delivered
+            throw Error("Manual paste did not deliver the copied bitmap")
+        delivered := false
         ImagePicker(pid)
         if A_Args.Length
             Sleep(4000)
@@ -107,7 +122,7 @@ RunImageTest() {
         Sleep(500)
         if !delivered
             throw Error("Ctrl+V did not deliver the expected bitmap pixels")
-        FileAppend("PASS standalone 1920x1080 bitmap, thumbnail, pin, restart and pasted pixels" Chr(10), "*")
+        FileAppend("PASS standalone 1920x1080 bitmap, thumbnail, pin, restart, Copy, manual and automatic paste pixels" Chr(10), "*")
     } finally {
         if pid && ProcessExist(pid)
             ProcessClose(pid), ProcessWaitClose(pid, 3)

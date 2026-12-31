@@ -13,7 +13,7 @@ want to paste. This opens AutoHotkey's own history. Windows clipboard history ca
 
 ![Win+V showing two layout thumbnails alongside text and a link](screenshots/clipboard-1-history.png)
 
-*Press Win+V in the destination app. Click a clip or use the arrows and Enter. The blue row is the current selection.*
+*Press Win+V in the destination app. Click a preview to paste immediately, or choose Copy to paste later in any app. The blue row is the keyboard selection.*
 
 ![Filtering by image with the first picture pinned](screenshots/clipboard-2-images.png)
 
@@ -73,12 +73,14 @@ timestamp. Pasting from history keeps the original time. Each opening starts at 
 | --- | --- |
 | Type | Search copied text, words in pictures or clip types. Try `image` to find pictures. |
 | Up, Down, mouse wheel, Page Up, Page Down | Move through the matches. Ctrl+Home and Ctrl+End jump to the ends. |
-| Click a clip or press Enter | Put it back on the clipboard and send Ctrl+V to the original window. |
+| Drag the Clipboard header | Move the picker. It remembers the position on that monitor until the script restarts or you move it again. |
+| Copy | Close the picker and put that clip on the clipboard, including pictures and formatting. Press Ctrl+V wherever you want to paste it. |
+| Click a preview or press Enter | Put it back on the clipboard and send Ctrl+V to the original window. |
 | Ctrl+O | Read the selected picture and paste its text. |
 | Ctrl+Enter | Paste only the text, when available. |
 | Ctrl+B, then 1–9 | Combine the newest matching text clips, oldest first. Esc cancels the count selection. |
-| Ctrl+P | Pin or unpin the selected clip. |
-| Delete | Remove the selected clip, including its saved pin if any. |
+| Pin, Unpin or Ctrl+P | Save or unsave that clip. Ctrl+P acts on the blue row. |
+| Delete button or Delete key | Remove the clip and any saved pin. The key acts on the blue row. |
 | Ctrl+Shift+Delete or Clear all | Remove all unpinned clips, including ones hidden by a search. |
 | Esc, Win+V or clicking away | Close without pasting. |
 

@@ -11,7 +11,7 @@ class ClipboardHistory {
     static PinDir := EnvGet("LOCALAPPDATA") "\ahk-gordon\pins"
     static Items := [], Paused := false, Sequence := 0
     static Loading := true, Pending := 0
-    static Panel := 0, Target := 0, Rows := [], Matches := [], Cur := 1, Top := 1
+    static Panel := 0, Placed := 0, Target := 0, Rows := [], Matches := [], Cur := 1, Top := 1
     static Combining := false, Serial := 0
     static Reading := 0, Wanted := 0, ReadTimer := ObjBindMethod(this, "ReadNext")
 
@@ -213,7 +213,9 @@ class ClipboardHistory {
         this.Cur := this.Top := 1
         this.Refresh()
         this.Panel.GetPos(,, &w, &h)
-        if CaretGetPos(&x, &y) && (y + h + 24 <= bottom || y - h >= top)
+        if this.Placed && this.Placed.monitor = monitor
+            x := this.Placed.x, y := this.Placed.y
+        else if CaretGetPos(&x, &y) && (y + h + 24 <= bottom || y - h >= top)
             y := y + h + 24 <= bottom ? y + 24 : y - h - 4
         else
             x := (left + right - w) // 2, y := (top + bottom - h) // 2
@@ -254,6 +256,26 @@ class ClipboardHistory {
         this.Refresh(1)
     }
 
+    ; Let Windows move this borderless panel by its header. Buttons, search and
+    ; other interactive controls receive their own mouse messages.
+    static DragHeader(wParam, lParam, msg, hwnd) {
+        if hwnd != this.Panel.Hwnd && hwnd != this.Title.Hwnd && hwnd != this.Count.Hwnd
+            return
+        ControlGetPos(, &searchTop,,, this.Search.Hwnd)
+        if hwnd = this.Panel.Hwnd && ((lParam >> 16) & 0xFFFF) >= searchTop
+            return
+        DllCall("ReleaseCapture")
+        PostMessage(0xA1, 2, DllCall("GetMessagePos", "uint"),, this.Panel.Hwnd) ; WM_NCLBUTTONDOWN, HTCAPTION
+        return 0
+    }
+
+    static RememberPosition(wParam, lParam, msg, hwnd) {
+        if hwnd != this.Panel.Hwnd
+            return
+        WinGetPos(&x, &y,,, hwnd)
+        this.Placed := {x: x, y: y, monitor: DllCall("MonitorFromWindow", "ptr", hwnd, "uint", 2, "ptr")}
+    }
+
     static Build() {
         g := this.Panel := Gui("+AlwaysOnTop -Caption +ToolWindow +Border", "Clipboard history")
         ; The calendar can be its own window. GA_ROOTOWNER leads back to the panel.
@@ -263,54 +285,60 @@ class ClipboardHistory {
         g.OnEvent("Close", ObjBindMethod(this, "Close"))
         g.BackColor := "F3F5F8"
         g.SetFont("s14 w600 c16243B", "Segoe UI")
-        g.AddText("x16 y12 w176 h29", "Clipboard")
+        this.Title := g.AddText("x16 y12 w176 h29", "Clipboard")
         g.SetFont("s10 w400 c36526F")
-        this.Count := g.AddText("x230 y18 w154 h22 Right")
-        g.AddButton("x394 y11 w90 h29", "Clear all").OnEvent("Click", ObjBindMethod(this, "Clear"))
-        this.Search := g.AddEdit("x16 y49 w172 h28 -Multi")
+        this.Count := g.AddText("x306 y18 w154 h22 Right")
+        g.AddButton("x470 y11 w90 h29", "Clear all").OnEvent("Click", ObjBindMethod(this, "Clear"))
+        this.Search := g.AddEdit("x16 y49 w248 h28 -Multi")
         SendMessage(0x1501, 1, StrPtr("Search text and pictures"), this.Search) ; EM_SETCUEBANNER
         this.Search.OnEvent("Change", (*) => ClipboardHistory.Refresh(1))
-        this.Range := g.AddDropDownList("x196 y49 w160 Choose1",
+        this.Range := g.AddDropDownList("x272 y49 w160 Choose1",
             ["Last " this.RecentHours " hours", "On date", "All time"])
         this.Range.OnEvent("Change", (*) => ClipboardHistory.Refresh(1))
         this.Range.OnCommand(8, ObjBindMethod(this, "FocusSearch")) ; CBN_CLOSEUP
-        this.Date := g.AddDateTime("x364 y49 w120 h28", "MMM d, yyyy")
+        this.Date := g.AddDateTime("x440 y49 w120 h28", "MMM d, yyyy")
         this.Date.OnEvent("Change", ObjBindMethod(this, "PickDate"))
         this.Date.OnNotify(-753, ObjBindMethod(this, "FocusSearch")) ; DTN_CLOSEUP
         loop 4 {
             i := A_Index, y := 87 + (i - 1) * 77
             bar := g.AddText("x16 y" y " w4 h70")
-            bg := g.AddText("x20 y" y " w464 h70")
+            bg := g.AddText("x20 y" y " w540 h70")
             g.SetFont("s9 w600 c205F94")
-            label := g.AddText("x30 y" (y + 5) " w368 h19 +0x80")
+            label := g.AddText("x30 y" (y + 8) " w335 h19 +0x4080")
             g.SetFont("s10 w400 c16243B")
-            body := g.AddText("x30 y" (y + 24) " w368 h35 +0x80") ; two whole lines
+            body := g.AddText("x30 y" (y + 32) " w520 h35 +0x80") ; two whole lines
             pic := g.AddPicture("x30 y" (y + 5) " w110 h60")
-            pin := g.AddButton("x407 y" (y + 6) " w69 h27")
-            del := g.AddButton("x407 y" (y + 36) " w69 h27", "Delete")
-            for ctrl in [bar, bg, label, body, pic]
+            copyBtn := g.AddButton("x374 y" (y + 4) " w54 h26", "Copy")
+            pin := g.AddButton("x433 y" (y + 4) " w54 h26")
+            del := g.AddButton("x492 y" (y + 4) " w60 h26", "Delete")
+            ; The full-width background must stay mouse-transparent. A Click
+            ; handler there would intercept clicks meant for the three buttons.
+            for ctrl in [bar, label, body, pic]
                 ctrl.OnEvent("Click", ObjBindMethod(this, "Click", i, "paste"))
+            copyBtn.OnEvent("Click", ObjBindMethod(this, "Click", i, "copy"))
             pin.OnEvent("Click", ObjBindMethod(this, "Click", i, "pin"))
             del.OnEvent("Click", ObjBindMethod(this, "Click", i, "delete"))
-            this.Rows.Push({bar: bar, bg: bg, label: label, body: body, pic: pic, pin: pin, del: del})
+            this.Rows.Push({bar: bar, bg: bg, label: label, body: body, pic: pic, copyBtn: copyBtn, pin: pin, del: del})
         }
-        this.Empty := g.AddText("x22 y196 w456 h58 Center")
-        this.Plain := g.AddButton("x16 y399 w220 h30", "Paste as plain text")
+        this.Empty := g.AddText("x22 y196 w532 h58 Center")
+        this.Plain := g.AddButton("x16 y399 w248 h30", "Paste as plain text")
         this.Plain.OnEvent("Click", (*) => ClipboardHistory.Action(ClipboardHistory.PlainAction))
-        this.PasteButton := g.AddButton("x245 y399 w140 h30", "Paste")
+        this.PasteButton := g.AddButton("x273 y399 w188 h30", "Paste")
         this.PasteButton.OnEvent("Click", (*) => ClipboardHistory.Action("paste"))
-        this.CloseButton := g.AddButton("x394 y399 w90 h30", "Close")
+        this.CloseButton := g.AddButton("x470 y399 w90 h30", "Close")
         this.CloseButton.OnEvent("Click", ObjBindMethod(this, "Close"))
         ; Ctrl+B swaps that button row for these numbers.
         this.Digits := []
         loop 9 {
-            digit := g.AddButton("Hidden x" (16 + (A_Index - 1) * 53) " y399 w44 h30", A_Index)
+            digit := g.AddButton("Hidden x" (16 + (A_Index - 1) * 61) " y399 w56 h30", A_Index)
             digit.OnEvent("Click", ObjBindMethod(this, "Combine", A_Index))
             this.Digits.Push(digit)
         }
         g.SetFont("s9 c50637A")
-        this.Hint := g.AddText("x16 y440 w468 h22 Center")
-        g.Show("Hide w500 h468")
+        this.Hint := g.AddText("x16 y440 w544 h22 Center")
+        g.Show("Hide w576 h468")
+        OnMessage(0x201, ObjBindMethod(this, "DragHeader")) ; WM_LBUTTONDOWN
+        OnMessage(0x232, ObjBindMethod(this, "RememberPosition")) ; WM_EXITSIZEMOVE
         HotIfWinActive("ahk_id " g.Hwnd)
         try {
             for key, step in Map("^Home", -this.Limit, "^End", this.Limit)
@@ -399,7 +427,7 @@ class ClipboardHistory {
             for ctrl in [row.bg, row.label, row.body]
                 ctrl.Opt("+Background" color)
             row.label.Text := (this.Combining && index <= 9 ? index ".  " : "") clip.Kind
-                . "  •  " clip.When() (clip.File ? "  •  Pinned" : "")
+                . " • " clip.When() (clip.File ? " • Pinned" : "")
             preview := clip.Preview(this.Search.Value)
             row.body.Text := preview != "" ? preview : "Paste " StrLower(clip.Kind)
             row.pin.Text := clip.File ? "Unpin" : "Pin"
@@ -417,14 +445,15 @@ class ClipboardHistory {
                     row.body.Text := w " × " h Chr(10) (clip.Unread() ? "Reading text…" : clip.OcrNote)
                 row.pic.Visible := true
             }
-            row.body.Move(thumb ? 150 : 30,, thumb ? 248 : 368)
-            row.label.Move(thumb ? 150 : 30,, thumb ? 248 : 368)
-            for ctrl in [row.bar, row.bg, row.label, row.body, row.pin, row.del]
+            row.body.Move(thumb ? 150 : 30,, thumb ? 400 : 520)
+            row.label.Move(thumb ? 150 : 30,, thumb ? 215 : 335)
+            for ctrl in [row.bar, row.bg, row.label, row.body, row.copyBtn, row.pin, row.del]
                 ctrl.Visible := true, ctrl.Redraw()
         }
     }
 
     static Click(i, action, *) {
+        this.Wanted := 0
         this.Cur := this.Top + i - 1
         this.Action(action)
     }
@@ -445,6 +474,12 @@ class ClipboardHistory {
         clip := this.Matches[this.Cur]
         if action = "paste" || action = "plain"
             return this.Paste(clip, action = "plain")
+        if action = "copy" {
+            try this.PutOnClipboard(clip)
+            catch
+                return this.Warn("Could not copy this clip.")
+            return this.Close()
+        }
         if action = "ocr"
             return this.PasteOcr(clip)
         try {
@@ -526,7 +561,16 @@ class ClipboardHistory {
         this.Paste(ClipboardClip(parts), false)
     }
 
-    ; Pasting keeps the clip's copy time and its place in the list.
+    ; Neither Copy nor Paste should re-record a clip or change its timestamp.
+    static PutOnClipboard(clip, plain := false) {
+        prev := A_IsCritical
+        Critical()
+        try {
+            A_Clipboard := ClipboardAll(clip.Pack(false, plain, true))
+            this.Sequence := this.Seq()
+        } finally Critical(prev)
+    }
+
     static Paste(clip, plain) {
         target := this.Target
         if plain && clip.Text = ""
@@ -538,12 +582,7 @@ class ClipboardHistory {
             WinActivate(target)
             if !WinWaitActive(target,, 0.5)
                 return this.Warn("The original window is no longer active.")
-            prev := A_IsCritical
-            Critical()
-            try {
-                A_Clipboard := ClipboardAll(clip.Pack(false, plain, true))
-                this.Sequence := this.Seq()
-            } finally Critical(prev)
+            this.PutOnClipboard(clip, plain)
             if WinActive(target)
                 SendInput("^v")
         } catch {
