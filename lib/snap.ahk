@@ -92,6 +92,7 @@ class Snap {
     static _seq := 0
     static _pending := Map()         ; hwnd -> token of the deferred re-check that may still run
     static _maskOff := false         ; true while SnapSplit places its windows (it masks Alt once per press)
+    static _tapped := false          ; true while a key of keyboard-keys.ahk runs: a held Ctrl is left alone (_MaskMenu)
     static _floor := Map()           ; hwnd -> {w, h, t}: frame size a window kept against a smaller request (Prestage)
     static _hookHandle := 0
     static _hookCb := 0
@@ -920,11 +921,17 @@ class Snap {
     ; idea of the Ctrl state is put back in step with the keyboard (measured: an unassigned key such as
     ; vkE8, F24 or a repeated Alt down did not stop the key tips once Windows was in the state where they
     ; appear; this pair did).
+    ; Not for a chord of keyboard-keys.ahk with Ctrl in it (_tapped): a keyboard taps the whole chord in a few
+    ; ms, so its Ctrl release can come just before the pair, whose Ctrl down then stayed down until Ctrl was
+    ; pressed again (test/chord-tap.ahk). The other Ctrl key is no way out: its release makes Windows take the
+    ; held Ctrl as up for hotkeys, and a held F18 repeats as Shift+Alt+F18, another snap.
     static _MaskMenu() {
         if !Snap.MaskAlt || Snap._maskOff || DllCall("GetAsyncKeyState", "int", 0x12, "short") >= 0      ; VK_MENU
             return
         for side in [[0xA2, 0], [0xA3, 1]] {                                          ; VK_LCONTROL, VK_RCONTROL (extended)
             if DllCall("GetAsyncKeyState", "int", side[1], "short") < 0 {
+                if Snap._tapped
+                    return
                 Snap._Keys([[side[1], side[2], true], [side[1], side[2], false]])
                 return
             }

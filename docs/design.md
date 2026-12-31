@@ -621,6 +621,15 @@ is busy snapping, stalling the keyboard; passing the key through (`~`) would han
 Windows and the app. Only a chord sent in one burst by a program can lose the race; a person releases
 keys tens of milliseconds apart (not measured with a real keyboard).
 
+**A Ctrl left down by the pair (December 2026).** Dan's QMK keyboard sends a snap chord as a tap: modifiers
+down, key down, key up, modifiers up, each about a millisecond apart. When its Ctrl release arrived between
+`_MaskMenu`'s look at Ctrl and the pair (Ctrl up, Ctrl down), the pair's down came last and Ctrl stayed down
+until it was pressed again. `test/chord-tap.ahk` showed it in 13 of 81 taps with 0.1 to 0.3 ms between the
+reports, and always Ctrl alone. So a chord of `keyboard-keys.ahk` that finds Ctrl held now sends no pair
+(`Snap._tapped`). Tapping the other Ctrl key instead was tried and dropped: its release makes Windows count
+the held Ctrl as up for hotkeys, so a held Ctrl+Shift+Alt+F18 went on as Shift+Alt+F18. The keys of
+`hotkeys.ahk`, which fingers press, keep the pair.
+
 Why Ctrl+Win+Alt: Windows owns Win+Arrow (snap), Win+Shift+Arrow (move to monitor), Win+Ctrl+Arrow
 (virtual desktops) and Win+Alt+Arrow (snap up/down); Ctrl+Alt+Arrow and Ctrl+Alt+letter are used by
 editors (VS Code adds cursors with Ctrl+Alt+Up/Down) and Ctrl+Alt is AltGr on many layouts. The three
