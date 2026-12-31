@@ -113,8 +113,25 @@ InstallerTest() {
         Sleep(850)
         CheckSetup(ProcessExist(full) && !ProcessExist(next) && !WinExist(child), "full selection replaces previous processes")
         CheckSetup(InStr(FileRead(keys), 'SnapPickerKey := "F9"') && FileRead(dest "\saved-arrangements.ini") = "sample", "custom shortcut and saved data retained")
-        ; Capture and paste across the two installed features, without touching the real pin folder.
+        ; Unpinned clips survive the restart of an update or a new selection.
+        A_Clipboard := "kept through the restart"
+        Sleep(400)
+        A_Clipboard := "something newer"
+        Sleep(400)
+        full := setup.Install(all, false, true)
         targetEdit := sample.AddEdit("x20 y105 w360 h60 +Multi")
+        FocusSample(sample.Hwnd)
+        targetEdit.Focus()
+        SendEvent("#v")
+        CheckSetup(WinWaitActive("Clipboard history ahk_class AutoHotkeyGUI ahk_pid " full,, 3), "Win+V after an update")
+        SendEvent("kept through")
+        Sleep(300)
+        SendEvent("{Enter}")
+        Sleep(500)
+        CheckSetup(targetEdit.Value = "kept through the restart", "update keeps unpinned clips")
+        CheckSetup(!FileExist(root "\ahk-gordon\clipboard-restart.dat"), "no clipboard file left after the update")
+        targetEdit.Value := ""
+        ; Capture and paste across the two installed features, without touching the real pin folder.
         FocusSample(sample.Hwnd)
         targetEdit.Focus()
         SendEvent("!{PrintScreen}")

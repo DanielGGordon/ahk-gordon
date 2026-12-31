@@ -91,8 +91,11 @@ which the script skips. Common 24-bit and 32-bit bitmaps get thumbnails. PNGs re
 original bytes and get a bitmap fallback when the decoded image fits. Paste uses the original
 data regardless of thumbnail size. An exact repeat moves to the top.
 
-**Storage and privacy.** History starts when the script starts. It stays in memory until exit or
-reload, except for pins. Pins are encrypted with Windows DPAPI for the current user under
+**Storage and privacy.** History starts when the script starts. It stays in memory, except for
+pins, and is cleared when you choose Exit, sign out or shut down. When the script restarts itself (an update, **Apply** in the
+shortcut editor, **Choose scripts** or the tray's Reload), it hands the unpinned clips to the new copy in
+`%LOCALAPPDATA%\ahk-gordon\clipboard-restart.dat`, encrypted like the pins. The new copy deletes that file as soon as
+it has read it. Saving stops after about a second, so on a slow PC with many large pictures the oldest clips can be left out. Pins are encrypted with Windows DPAPI for the current user under
 `%LOCALAPPDATA%\ahk-gordon\pins`. The filename includes the UTC copy time and a sequence
 number so clips copied in the same second stay in order. Older versions recorded the time
 you pinned each clip. Unpinning removes the saved file. Clearing this list leaves the current system clipboard alone. The script has no sync or network calls. It skips

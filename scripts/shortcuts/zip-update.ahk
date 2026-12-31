@@ -101,7 +101,7 @@ class ZipUpdate {
         g.AddText("x24 y16 w398 h34", "Update available")
         g.SetFont("s10 norm c415772")
         g.AddText("x24 y58 w398 h60", "Install the latest scripts from GitHub? Your selections, custom shortcuts and saved layouts will stay in place.")
-        g.AddText("x24 y121 w398 h54", "Your shortcuts will restart. Pin any clipboard items you want to keep before updating.")
+        g.AddText("x24 y121 w398 h54", "Your shortcuts will restart. Clipboard history is kept.")
         accepted := false
         g.AddButton("x170 y182 w100 h34 Default", "Not now").OnEvent("Click", (*) => g.Hide())
         g.AddButton("x278 y182 w142 h34", "Install update").OnEvent("Click", (*) => (accepted := true, g.Hide()))
