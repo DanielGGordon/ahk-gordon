@@ -37,11 +37,11 @@ For the full Git checkout, run [main.ahk](main.ahk) directly. For a single scrip
 
 ## Clipboard history
 
-Press **Win+V** where you want to paste. Click a clip or use **↑ / ↓** and **Enter**. **Ctrl+Enter** pastes plain text.
+Press **Win+V** and drag the header to move the picker. Click a preview or press **Enter** to paste now. Choose **Copy** to paste later with **Ctrl+V**. **Ctrl+Enter** pastes plain text.
 
 | Browse recent copies | Find and pin a picture | Paste several lines |
 | --- | --- | --- |
-| ![Win+V showing timestamps, text and picture thumbnails](docs/screenshots/clipboard-1-history.png) | ![Clipboard filtered to images with one picture pinned](docs/screenshots/clipboard-2-images.png) | ![Ctrl+B opens the numbered paste choices](docs/screenshots/clipboard-3-batch.png) |
+| ![Win+V showing text and pictures with Copy, Pin and Delete buttons on each row](docs/screenshots/clipboard-1-history.png) | ![Clipboard filtered to images with one picture pinned](docs/screenshots/clipboard-2-images.png) | ![Ctrl+B opens the numbered paste choices](docs/screenshots/clipboard-3-batch.png) |
 | Start with the last 12 hours or show older clips. Select a thumbnail to paste the full picture. | Type `image` to filter. **Ctrl+P** pins the selection across restarts. | Press **Ctrl+B**, then **3** to paste the newest three matching text clips, oldest first, one per line. |
 
 History stays local. Only pins are saved to disk. Windows clipboard history and sync have separate settings.

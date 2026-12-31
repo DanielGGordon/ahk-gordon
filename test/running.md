@@ -44,6 +44,7 @@ winvm lock -- test/vm.sh run zip-update.ahk            # local ZIP, startup chec
 winvm lock -- test/vm.sh run installer-test.ahk        # isolated install, sign-in, reselect, ScreenSnappy
 winvm lock -- test/vm.sh run clipboard-ocr.ahk         # installed OCR language, real images and pastes
 winvm lock -- test/vm.sh run clipboard-test.ahk        # formats, privacy, pins, limits, paste
+winvm lock -- test/vm.sh run clipboard-mouse.ahk       # real clicks, header drag and manual paste
 winvm lock -- test/vm.sh run clipboard-images.ahk      # standalone picture pin, restart, thumbnail and pasted pixels
 winvm lock -- bash -c 'trap "test/vm.sh main-stop" EXIT; test/vm.sh main && test/vm.sh run clipboard-keys.ahk'
 test/run-all.sh                 # the whole plan at 1280x800, 1360x768, 1219x711 (docked bars), 1920x1080 at 150% and 125%
