@@ -64,6 +64,7 @@ bash test/forge-check.sh PauseChrome                                         # o
 bash test/update-test.sh                                                     # the Update key: a real clone, remote and restarts
 bash test/update-test.sh <sha>                                               # the same over the real history <sha>..HEAD
 test/vm.sh main && test/vm.sh run snap-keys.ahk keys=keyboard notepad        # the 28 keyboard snap chords through main.ahk
+test/vm.sh main && test/vm.sh run chord-tap.ahk                              # those chords tapped as fast as a keyboard sends them: no modifier stays down
 test/vm.sh main && TIMEOUT=600 test/vm.sh run split-keys.ahk layouts keys=keyboard tag=D1   # the six layouts by their keyboard chords
 TIMEOUT=600 test/vm.sh run save-test.ahk all                                 # saved arrangements in process: matching, monitors, file, ToRect
 TIMEOUT=600 test/vm.sh run picker-test.ahk pixels tag=D1      # every picker screen and state, pixel for pixel

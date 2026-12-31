@@ -126,6 +126,8 @@ for d in $DISPLAYS; do
     if [ "$d" = D1 ]; then step "$d-3" "$d-keys.jsonl" snap-keys.ahk explorer; fi
     # keyboard-keys.ahk: the 28 single-window chords a QMK keyboard sends (Ctrl+Shift+Alt+F13 ...)
     if [ "$d" = D1 ]; then step "$d-keyboard-keys" "$d-keyboard.jsonl" snap-keys.ahk keys=keyboard notepad; fi
+    # the same chords tapped as fast as a keyboard sends them: no modifier may stay down
+    if [ "$d" = D1 ]; then step "$d-chord-tap" "$d-keyboard.jsonl" chord-tap.ahk; fi
     step "$d-26" "$d-keys.jsonl" snap-keys.ahk notepad explorer edge taskmgr
     # fix round 2: no Notepad key tips after a Ctrl+Win+Alt hotkey, in every modifier release order
     step "$d-keytip" "$d-keys.jsonl" keytip.ahk

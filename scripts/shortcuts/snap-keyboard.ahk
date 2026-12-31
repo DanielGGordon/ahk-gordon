@@ -70,11 +70,11 @@ KeyboardKeysBind(table) {
         }
         switch r.kind {
             case "single":
-                Hotkey(r.key, _SnapHotkeyAction(r.action))
+                Hotkey(r.key, _SnapTapped(_SnapHotkeyAction(r.action)))
             case "split":                                      ; as SnapSplitBind does: a held key splits once
                 SnapSplit.Init()
                 k := Shortcut.Key(r.key)
-                Hotkey(r.key, _SnapSplitAction(k, r.action), "B")
+                Hotkey(r.key, _SnapTapped(_SnapSplitAction(k, r.action)), "B")
                 Hotkey("~*" k " up", _SnapSplitRelease(k))
             case "picker":                                     ; held down, its key's repeats do nothing
                 Hotkey(r.key, (thisHotkey) => SnapOpenPicker(thisHotkey))
@@ -91,5 +91,17 @@ KeyboardKeysBind(table) {
             ToolTip(SnapKeyboard.Message, , , 17)
             SetTimer(() => ToolTip(, , , 17), -3000)
         }
+    }
+}
+
+; The hotkey action, run with Snap._tapped set: the snap must not press a held Ctrl again (Snap._MaskMenu).
+_SnapTapped(action) {
+    return Tapped
+    Tapped(*) {
+        Snap._tapped := true
+        try
+            action()
+        finally
+            Snap._tapped := false
     }
 }
