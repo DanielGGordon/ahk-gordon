@@ -98,7 +98,7 @@ class ShortcutSetup {
         this.AutoCheck.Value := IniRead(this.Profile, "Updates", "CheckAtStartup", "1") = "1"
         y += 30
         g.SetFont("s9 c415772")
-        g.AddText("x26 y" (y+51) " w480 h42", "Applying changes restarts your shortcuts and clears unpinned clipboard history. ScreenSnappy keeps up to 100 local PNGs.")
+        g.AddText("x26 y" (y+51) " w480 h42", "Applying changes restarts your shortcuts. Clipboard history is kept. ScreenSnappy keeps up to 100 local PNGs.")
         g.SetFont("s10")
         g.AddButton("x268 y" (y+100) " w92 h34", "Cancel").OnEvent("Click", (*) => g.Destroy())
         g.AddButton("x368 y" (y+100) " w138 h34 Default", installed ? "Apply changes" : "Install and run").OnEvent("Click", (*) => this.Apply(g))
@@ -262,9 +262,13 @@ class ShortcutSetup {
         if !hwnd
             return false
         capture := WinExist(this.Dest "\scripts\capture\ScreenSnappy.ahk - AutoHotkey ahk_class AutoHotkey")
+        ; Every caller starts the shortcuts again: clipboard history keeps its clips for that start.
+        DllCall("SetProp", "ptr", hwnd, "str", "ahk-gordon.restart", "ptr", 1)
         PostMessage(0x111, 65307, 0,, hwnd) ; ID_FILE_EXIT
-        if !WinWaitClose(hwnd,, 4)
+        if !WinWaitClose(hwnd,, 4) {
+            DllCall("RemoveProp", "ptr", hwnd, "str", "ahk-gordon.restart", "ptr")
             throw Error("Exit ahk-gordon from the tray and try again.")
+        }
         if capture
             WinWaitClose(capture,, 2)
         return true
@@ -333,6 +337,8 @@ class ShortcutSetup {
             }
             if DirExist(backup)
                 try DirDelete(backup, true)
+            if !chosen.Has("clipboard") ; nothing will read it
+                try FileDelete(dest "\..\clipboard-restart.dat")
             return pid
         } finally {
             if DirExist(stage)

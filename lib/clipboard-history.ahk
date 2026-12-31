@@ -9,6 +9,7 @@ class ClipboardHistory {
     static Limit := 500, RecentHours := 12, MaxBytes := 4 * 1024 * 1024
     static ImageBytes := 48 * 1024 * 1024, TotalBytes := 160 * 1024 * 1024
     static PinDir := EnvGet("LOCALAPPDATA") "\ahk-gordon\pins"
+    static RestartFile := EnvGet("LOCALAPPDATA") "\ahk-gordon\clipboard-restart.dat", RestartMs := 1000
     static Items := [], Paused := false, Sequence := 0
     static Loading := true, Pending := 0
     static Panel := 0, Placed := 0, Target := 0, Rows := [], Matches := [], Cur := 1, Top := 1
@@ -21,9 +22,10 @@ class ClipboardHistory {
         Hotkey((SubStr(hk, 1, 1) = "$" ? "" : "$") hk, (*) => ClipboardHistory.Toggle())
         this.Sequence := this.Seq()
         A_TrayMenu.Insert("1&", "Pause clipboard history", (*) => ClipboardHistory.PauseCapture())
-        ; Large pins can take a moment to decrypt. Finish installing the other
+        OnExit(ObjBindMethod(this, "Exiting"))
+        ; Large clips can take a moment to decrypt. Finish installing the other
         ; hotkeys first. An early Win+V waits for the loaded list.
-        if FileExist(this.PinDir "\*.pin")
+        if FileExist(this.PinDir "\*.pin") || FileExist(this.RestartFile)
             SetTimer(ObjBindMethod(this, "FinishStart"), -1)
         else
             this.FinishStart()
@@ -31,10 +33,13 @@ class ClipboardHistory {
 
     static FinishStart() {
         this.LoadPins()
+        this.LoadRestart()
         OnClipboardChange(ObjBindMethod(this, "Changed"))
         if this.Seq() != this.Sequence
             this.Changed(1)
+        ; From here on, Exiting can save the list again. Until then it leaves the file alone.
         this.Loading := false
+        try FileDelete(this.RestartFile)
         if this.Pending && WinActive(this.Pending)
             this.Toggle()
         this.Pending := 0
@@ -69,6 +74,86 @@ class ClipboardHistory {
         }
         if failed
             this.Warn("Some saved pins could not be read. Their files were left in place.")
+    }
+
+    ; A restart (Reload, an update, a second launch, or a start that failed and is rolled back) hands the
+    ; unpinned clips to the next instance. Any other exit forgets them. Install.ahk closes the script with
+    ; the same message as the tray's Exit, so it first marks the window with ahk-gordon.restart.
+    static Exiting(reason, code) {
+        if this.Loading
+            return 0
+        try FileDelete(this.RestartFile)
+        if reason = "Reload" || reason = "Single" || code
+            || DllCall("GetProp", "ptr", A_ScriptHwnd, "str", "ahk-gordon.restart", "ptr")
+            try this.SaveRestart()
+        return 0
+    }
+
+    ; The key (DPAPI), then copy time, order, byte count, tag and encrypted data for each clip, newest first.
+    ; The next instance waits only about 2 s for this one, so stop after RestartMs and leave out the oldest.
+    static SaveRestart() {
+        Critical()
+        started := A_TickCount, tmp := this.RestartFile ".tmp"
+        try {
+            for clip in this.Items {
+                if clip.File
+                    continue
+                if A_TickCount - started > this.RestartMs
+                    break
+                if !IsSet(f) {
+                    SplitPath(tmp,, &dir)
+                    DirCreate(dir)
+                    seal := ClipboardSeal(), key := ClipboardClip.Protect(seal.Key)
+                    f := FileOpen(tmp, "w", "UTF-8-RAW")
+                    f.WriteUInt(key.Size), f.RawWrite(key)
+                }
+                data := clip.Pack(true), tag := seal.Encrypt(data)
+                f.WriteInt64(Integer(clip.Time)), f.WriteInt64(clip.Order), f.WriteUInt(data.Size), f.RawWrite(tag)
+                if f.RawWrite(data) != data.Size
+                    throw Error("Failed to write clipboard history")
+            }
+            if IsSet(f) {
+                f.Close()
+                FileMove(tmp, this.RestartFile, true)
+            }
+        } finally {
+            if IsSet(f)
+                f.Close()
+            if FileExist(tmp)
+                FileDelete(tmp)
+        }
+    }
+
+    static LoadRestart() {
+        if !FileExist(this.RestartFile)
+            return
+        try {
+            f := FileOpen(this.RestartFile, "r")
+            f.Pos := 0 ; the first bytes are data, even if they look like a byte order mark
+            Read(size) {
+                if !size || size > f.Length - f.Pos
+                    throw Error("Invalid clipboard history")
+                data := Buffer(size)
+                f.RawRead(data)
+                return data
+            }
+            seal := ClipboardSeal(ClipboardClip.Protect(Read(f.ReadUInt()), true))
+            while !f.AtEOF {
+                time := String(f.ReadInt64()), order := f.ReadInt64(), size := f.ReadUInt()
+                if !IsTime(time)
+                    throw Error("Invalid clipboard history")
+                tag := Read(16), data := Read(size)
+                seal.Decrypt(data, tag)
+                clip := ClipboardClip.Unpack(data)
+                clip.Time := time, clip.Order := order
+                this.Serial := Max(this.Serial, order)
+                this.Insert(clip)
+            }
+        } catch
+            this.Warn("Some clipboard history could not be restored after the restart.")
+        if IsSet(f) && f
+            f.Close()
+        this.Trim()
     }
 
     static Warn(msg) => TrayTip(msg, "Clipboard history", 2)
@@ -176,6 +261,10 @@ class ClipboardHistory {
             }
         }
         this.Insert(clip)
+        this.Trim()
+    }
+
+    static Trim() {
         used := 0
         for item in this.Items
             used += item.Size
@@ -872,6 +961,53 @@ class ClipboardClip {
         try return DllCall("gdi32\CreateDIBitmap", "ptr", dc, "ptr", info, "uint", 4,
             "ptr", b.Ptr + off, "ptr", info, "uint", 0, "ptr")
         finally DllCall("ReleaseDC", "ptr", 0, "ptr", dc)
+    }
+}
+
+; AES-256-GCM from Windows (CNG), in place. DPAPI needs seconds for one 4K picture, so the restart file keeps
+; only this key under DPAPI. A key serves one file: the nonce counts its clips.
+class ClipboardSeal {
+    __New(key := 0) {
+        this.Alg := this.Handle := this.Count := 0
+        if !key {
+            key := Buffer(32)
+            this.Try("BCryptGenRandom", "ptr", 0, "ptr", key, "uint", 32, "uint", 2) ; the system's generator
+        }
+        this.Key := key, mode := "ChainingModeGCM"
+        this.Try("BCryptOpenAlgorithmProvider", "ptr*", &alg := 0, "str", "AES", "ptr", 0, "uint", 0)
+        this.Alg := alg
+        this.Try("BCryptSetProperty", "ptr", alg, "str", "ChainingMode", "str", mode, "uint", StrLen(mode) * 2 + 2, "uint", 0)
+        this.Try("BCryptGenerateSymmetricKey", "ptr", alg, "ptr*", &handle := 0, "ptr", 0, "uint", 0,
+            "ptr", key, "uint", key.Size, "uint", 0)
+        this.Handle := handle
+    }
+
+    __Delete() {
+        if this.Handle
+            DllCall("bcrypt\BCryptDestroyKey", "ptr", this.Handle)
+        if this.Alg
+            DllCall("bcrypt\BCryptCloseAlgorithmProvider", "ptr", this.Alg, "uint", 0)
+    }
+
+    Try(fn, args*) {
+        if status := DllCall("bcrypt\" fn, args*)
+            throw OSError(status)
+    }
+
+    Encrypt(data) {
+        this.Run("BCryptEncrypt", data, tag := Buffer(16, 0))
+        return tag
+    }
+
+    Decrypt(data, tag) => this.Run("BCryptDecrypt", data, tag) ; throws if the data or tag was changed
+
+    Run(fn, data, tag) {
+        nonce := Buffer(12, 0), info := Buffer(40 + 6 * A_PtrSize, 0) ; BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO
+        NumPut("int64", ++this.Count, nonce)
+        NumPut("uint", info.Size, "uint", 1, "ptr", nonce.Ptr, "uint", nonce.Size, info)
+        NumPut("ptr", tag.Ptr, "uint", tag.Size, info, 8 + 4 * A_PtrSize)
+        this.Try(fn, "ptr", this.Handle, "ptr", data, "uint", data.Size, "ptr", info, "ptr", 0, "uint", 0,
+            "ptr", data, "uint", data.Size, "uint*", 0, "uint", 0)
     }
 }
 

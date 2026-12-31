@@ -29,6 +29,7 @@ PutParts(parts, extra := 0) {
 TestHistory() {
     ch := ClipboardHistory
     ch.PinDir := A_Temp "\clipboard-history-test-" ProcessExist()
+    ch.RestartFile := ch.PinDir "\restart.dat"
     ch.Limit := 3
     old := ClipboardAll()
     try {

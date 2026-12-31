@@ -44,7 +44,7 @@ Press **Win+V** and drag the header to move the picker. Click a preview or press
 | ![Win+V showing text and pictures with Copy, Pin and Delete buttons on each row](docs/screenshots/clipboard-1-history.png) | ![Clipboard filtered to images with one picture pinned](docs/screenshots/clipboard-2-images.png) | ![Ctrl+B opens the numbered paste choices](docs/screenshots/clipboard-3-batch.png) |
 | Start with the last 12 hours or show older clips. Select a thumbnail to paste the full picture. | Type `image` to filter. **Ctrl+P** pins the selection across restarts. | Press **Ctrl+B**, then **3** to paste the newest three matching text clips, oldest first, one per line. |
 
-History stays local. Only pins are saved to disk. Windows clipboard history and sync have separate settings.
+History stays local. Pins are saved to disk, encrypted. Other clips are kept through updates and restarts of the script, and cleared when you exit it or sign out. Windows clipboard history and sync have separate settings.
 [Clipboard shortcuts, limits and privacy](docs/clipboard.md)
 
 ## Capture a screenshot and copy its text

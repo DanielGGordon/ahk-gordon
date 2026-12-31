@@ -12,7 +12,7 @@
 
 ## Change your mind
 
-Right-click the green AutoHotkey tray icon and choose **Choose scripts**, or search the Start menu for **Choose scripts**. Check or uncheck features and select **Apply changes**. This restarts your shortcuts and clears unpinned clipboard history. Pin important items first. To start again after exiting, search for **Run shortcuts**.
+Right-click the green AutoHotkey tray icon and choose **Choose scripts**, or search the Start menu for **Choose scripts**. Check or uncheck features and select **Apply changes**. This restarts your shortcuts and keeps your clipboard history, unless you uncheck it. To start again after exiting, search for **Run shortcuts**.
 
 - Select **Shortcut editor** to change the enabled bindings in `hotkeys.ahk`. The installer shows factory shortcuts. Changes you make in the editor survive removing and adding a feature again.
 - **Pause Chrome** and **Unzip Latest Download** are available from the tray when selected, even without a keyboard that can send F13 or F14.
@@ -29,10 +29,10 @@ To review an update or check anytime, right-click the green ahk-gordon icon by t
 
 ![Update prompt offering to keep the current version or install the latest scripts](screenshots/update.png)
 
-Choose **Install update** to restart with the latest scripts. **Not now** keeps your current session running. Pin anything important in Win+V before updating. Restarting clears unpinned clips.
+Choose **Install update** to restart with the latest scripts. **Not now** keeps your current session running. Your clipboard history carries over. If the prompt asks you to pin items first, you have an older version that still clears unpinned clips.
 
 - The checker uses Windows' curl and tar to compare the public GitHub `main` ZIP with the installed files. After a match, startup checks send GitHub the ZIP's version tag so an unchanged archive can be skipped. Manual checks always fetch a fresh ZIP. No account or Git installation is required. Clipboard contents and settings stay on your PC.
-- Enabled features, shortcut editor changes, saved layouts, pins and your sign-in choice carry over. New features start unchecked. Use **Choose scripts** to add them. Back up any direct edits to files in `lib` or `scripts` because updates replace those files.
+- Enabled features, shortcut editor changes, saved layouts, clipboard history, pins and your sign-in choice carry over. New features start unchecked. Use **Choose scripts** to add them. Back up any direct edits to files in `lib` or `scripts` because updates replace those files.
 - The installer validates the new configuration before stopping the current one. It keeps the previous copy until the new main script finishes starting. If a selected feature disappears, use the manual installer to review your choices.
 
 **Missing the menu item?** For an older installation, [download a fresh ZIP](https://github.com/DanielGGordon/ahk-gordon/archive/refs/heads/main.zip), extract it, run **Install.ahk** and select **Apply changes** once. The same method works if your PC blocks the download tools. For a standalone script, replace that file manually or use the installer and select only that feature.
@@ -48,4 +48,4 @@ The [repository entry point](../main.ahk) runs the full set directly from a Git 
 1. Uncheck **Start my shortcuts when I sign in** and apply. Right-click the tray icon and choose **Exit**.
 2. Open `shell:programs` and delete the `ahk-gordon` shortcut folder.
 3. Back up any saved arrangements or customizations you want. Delete `%LOCALAPPDATA%\ahk-gordon\shortcuts`.
-4. If you also want to erase stored pictures and pins, delete `%TEMP%\ScreenSnappy` and `%LOCALAPPDATA%\ahk-gordon\pins`. Standalone copies use those folders too.
+4. If you also want to erase stored pictures and pins, delete `%TEMP%\ScreenSnappy`, `%LOCALAPPDATA%\ahk-gordon\pins` and, if it is there, `%LOCALAPPDATA%\ahk-gordon\clipboard-restart.dat`. Standalone copies use those too.
